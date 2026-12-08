@@ -1,5 +1,5 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Sovrimpressione su immagini YUYV (vedi overlay.h). */
+ * Overlay on YUYV images (see overlay.h). */
 #include "overlay.h"
 
 #include <string.h>
@@ -19,7 +19,7 @@ void pdx_ovl_box(uint8_t *yuyv, int w, int h, int x, int y, int bw, int bh, uint
     }
 }
 
-/* riquadro trasparente al 50% (06/11): media tra l'immagine e il colore */
+/* 50% transparent box (06/11): average between the image and the colour */
 void pdx_ovl_box50(uint8_t *yuyv, int w, int h, int x, int y, int bw, int bh, uint8_t Y, uint8_t U, uint8_t V)
 {
     if (x < 0) { bw += x; x = 0; }
@@ -60,7 +60,7 @@ void pdx_ovl_text_band(uint8_t *yuyv, int w, int h, int x, int y, int bw, const 
 int pdx_ovl_text(uint8_t *yuyv, int w, int h, int x, int y, const char *s, int scale)
 {
     const int len = (int)strlen(s), cw = 8 * scale, ch = 16 * scale;
-    pdx_ovl_box50(yuyv, w, h, x - 2, y - 1, len * cw + 4, ch + 2, 16, 128, 128);   /* fondo nero al 50% */
+    pdx_ovl_box50(yuyv, w, h, x - 2, y - 1, len * cw + 4, ch + 2, 16, 128, 128);   /* black background at 50% */
     for (int i = 0; i < len; i++) {
         const int c = (unsigned char)s[i];
         if (c < 32 || c > 126) continue;
@@ -74,7 +74,7 @@ int pdx_ovl_text(uint8_t *yuyv, int w, int h, int x, int y, const char *s, int s
                     for (int sx = 0; sx < scale; sx++) {
                         const int px = x + i * cw + gx * scale + sx;
                         if (px < 0 || px >= w) continue;
-                        yuyv[((size_t)py * w + px) * 2] = 235;            /* luminanza bianca */
+                        yuyv[((size_t)py * w + px) * 2] = 235;            /* white luminance */
                     }
                 }
             }

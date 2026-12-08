@@ -22,17 +22,17 @@
 #define PDX_LED_DB_MIN (-40.0)       /* scala del livello del beacon (cursore della pagina web) */
 #define PDX_LED_DB_MAX (-5.0)
 
-enum { PDX_LED_NORMAL, PDX_LED_MIN, PDX_LED_OFF };   /* minimo / spento: per alimentazione a batteria e pannello */
+enum { PDX_LED_NORMAL, PDX_LED_MIN, PDX_LED_OFF };   /* minimum / off: for battery power and panel */
 
 void pdx_led_init(void);
-void pdx_led_set_mode(int mode);                    /* riapplica subito l'ultimo stato */
-void pdx_led_idle(void);                            /* giallo fisso */
-void pdx_led_rx(void);                              /* verde fisso */
-void pdx_led_qso(void);                             /* verde veloce: nominativo acquisito dal Parrot, fino alla risposta */
-void pdx_led_tx(double level_db);                   /* rosso lampeggiante */
-void pdx_led_rgb(uint8_t r, uint8_t g, uint8_t b);  /* colore fisso qualsiasi */
-/* avvisi brevi, solo in attesa (mai durante TX o RX), poi si torna allo stato di base:
- * conferma = giallo lampeggiante lento per 3 s (parametri applicati / salvati)
- * attività = verde lampeggiante veloce per 0,4 s (comando dalla seriale o richiesta web) */
+void pdx_led_set_mode(int mode);                    /* immediately reapplies the last state */
+void pdx_led_idle(void);                            /* steady yellow */
+void pdx_led_rx(void);                              /* steady green */
+void pdx_led_qso(void);                             /* fast green: callsign acquired by the Parrot, until the reply */
+void pdx_led_tx(double level_db);                   /* blinking red */
+void pdx_led_rgb(uint8_t r, uint8_t g, uint8_t b);  /* any steady colour */
+/* short notices, only when idle (never during TX or RX), then back to the base state:
+ * confirmation = slow blinking yellow for 3 s (parameters applied / saved)
+ * activity = fast blinking green for 0.4 s (command from the serial port or web request) */
 void pdx_led_confirm(void);
 void pdx_led_activity(void);

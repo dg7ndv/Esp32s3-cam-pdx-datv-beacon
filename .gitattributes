@@ -1,4 +1,4 @@
-# fine riga LF nel repository, anche su Windows
+# LF line endings in the repository, also on Windows
 * text=auto eol=lf
 *.bin binary
 *.png binary

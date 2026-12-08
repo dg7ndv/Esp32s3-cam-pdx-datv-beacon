@@ -1,7 +1,7 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * TX con TS generato sull'ESP: multiplexer (ts_mux) -> DVB-S2 (dvbs2_enc) sul core 1 -> buffer circolare ->
- * modulatore QPSK RRC sul core 0. Video dal file ES (monoscopio precodificato) oppure H.264 generato dal vivo
- * (camera, camera in PiP, immagine fissa); l'audio viene sempre dal file ES. */
+ * TX with the TS generated on the ESP: multiplexer (ts_mux) -> DVB-S2 (dvbs2_enc) on core 1 -> circular buffer ->
+ * QPSK RRC modulator on core 0. Video from the ES file (precoded test card) or H.264 generated live
+ * (camera, camera in PiP, still image); the audio always comes from the ES file. */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -10,9 +10,9 @@
 
 typedef enum { PDX_LV_ES, PDX_LV_CAM, PDX_LV_PIP, PDX_LV_IMG } pdx_live_video_t;
 
-/* SR massimo per i modi dal vivo (camera, PiP, immagine): a 1000 kS il buffer dei simboli in RAM interna (32 KB = 0,13 s)
- * è più corto della codifica di un fotogramma H.264 (fino a 153 ms) e si svuota (prova del 01/11: immagine assente).
- * Sopra questo SR si trasmette il monoscopio standard. */
+/* maximum SR for the live modes (camera, PiP, image): at 1000 kS the symbol buffer in internal RAM (32 KB = 0.13 s)
+ * is shorter than the encoding of one H.264 frame (up to 153 ms) and runs empty (test of 01/11: image missing).
+ * Above this SR the standard test card is transmitted. */
 #define PDX_LIVE_SR_MAX 500000u
 
 typedef struct {
@@ -37,7 +37,7 @@ typedef struct {
 } pdx_live_cfg_t;
 
 const char *pdx_live_video_name(pdx_live_video_t v);
-/* diagnosi senza RF: pacchetti TS di un modo dal vivo stampati in esadecimale (righe "T <hex>") */
+/* diagnosis without RF: TS packets of a live mode printed in hexadecimal (lines "T <hex>") */
 const char *pdx_live_dump(const pdx_live_cfg_t *c, uint32_t npk);
-/* trasmette per ms millisecondi (stop con abort_fn); restituisce i ms trasmessi, why riceve un eventuale errore */
+/* transmits for ms milliseconds (stop with abort_fn); returns the ms transmitted, why receives any error */
 uint32_t pdx_live_play(const pdx_live_cfg_t *c, uint32_t ms, pdx_rf_abort_fn abort_fn, const char **why);

@@ -1,15 +1,15 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - file di simboli per la partizione "symbols" del firmware (comando PLAY).
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - symbol file for the "symbols" partition of the firmware (PLAY command).
 
-Formato: intestazione di 64 byte (vedi firmware/main/sym_player.h) + simboli QPSK, 4 per byte, primo simbolo nei bit bassi,
+Format: 64-byte header (see firmware/main/sym_player.h) + QPSK symbols, 4 per byte, first symbol in the low bits,
 bit 0 = I, bit 1 = Q (1 = +1).
 
 Uso:
   python make_symbols.py prbs --sr 333000 --seconds 10 -o out/prbs.bin
   python make_symbols.py dvbs2 --sr 333000 --fec 3/4 --seconds 20 --callsign IZ7PDX -o out/beacon.bin
-      monoscopio (immagine --image, altrimenti barre SMPTE) 640x360 25 fps H.265 + tono 1 kHz AAC, TS CBR al bitrate
-      esatto del MODCOD, codificato in DVB-S2 QPSK; loop con un numero intero di pacchetti TS e di PLFRAME
-  python make_symbols.py dvbs2 --ts mio.ts ...   usa un TS già pronto (allungato con pacchetti nulli o tagliato)
-Scrittura sulla scheda: python -m esptool --port COM3 write-flash 0x210000 out/beacon.bin
+      test card (image --image, otherwise SMPTE bars) 640x360 25 fps H.265 + 1 kHz AAC tone, TS CBR at the exact
+      bitrate of the MODCOD, encoded in DVB-S2 QPSK; loop with a whole number of TS packets and PLFRAMEs
+  python make_symbols.py dvbs2 --ts my.ts ...   uses a ready-made TS (extended with null packets or cut)
+Writing to the board: python -m esptool --port COM3 write-flash 0x210000 out/beacon.bin
 """
 import argparse
 import glob
@@ -35,7 +35,7 @@ NULL_PACKET = bytes([0x47, 0x1F, 0xFF, 0x10]) + bytes([0xFF] * 184)
 
 
 def pack_symbols(i_bits: np.ndarray, q_bits: np.ndarray) -> bytes:
-    """i_bits, q_bits: array 0/1 della stessa lunghezza (multiplo di 4)."""
+    """i_bits, q_bits: 0/1 arrays of the same length (multiple of 4)."""
     sym = (i_bits.astype(np.uint8) & 1) | ((q_bits.astype(np.uint8) & 1) << 1)
     sym = sym.reshape(-1, 4)
     packed = sym[:, 0] | (sym[:, 1] << 2) | (sym[:, 2] << 4) | (sym[:, 3] << 6)
@@ -48,11 +48,11 @@ def write_file(path: str, sr: int, payload: bytes, label: str) -> None:
     hdr = struct.pack("<8sIIII40s", MAGIC, sr, nsym, zlib.crc32(payload) & 0xFFFFFFFF, 0, lab)
     assert len(hdr) == 64
     if len(hdr) + len(payload) > PART_SIZE:
-        raise SystemExit(f"file troppo grande per la partizione: {len(hdr) + len(payload)} byte")
+        raise SystemExit(f"file too large for the partition: {len(hdr) + len(payload)} bytes")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as f:
         f.write(hdr + payload)
-    print(f"{path}: SR {sr} S/s, {nsym} simboli = {nsym / sr:.2f} s, {len(hdr) + len(payload)} byte, CRC {zlib.crc32(payload):08x}")
+    print(f"{path}: SR {sr} S/s, {nsym} symbols = {nsym / sr:.2f} s, {len(hdr) + len(payload)} bytes, CRC {zlib.crc32(payload):08x}")
 
 
 def cmd_prbs(a):
@@ -69,7 +69,7 @@ def find_ffmpeg(name: str = "ffmpeg") -> str:
     pat = os.path.expandvars(rf"%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin\{name}.exe")
     hits = glob.glob(pat)
     if not hits:
-        raise SystemExit(f"{name} non trovato")
+        raise SystemExit(f"{name} not found")
     return hits[0]
 
 
@@ -107,7 +107,7 @@ def make_ts(a, bitrate: float, duration: float, path: str, keyint: int = 50, loo
         video_k = int(bitrate * 0.80 / 1000) - audio_k        # margine per PSI, PCR e riempimento CBR
     font = drawtext_font()
     fec_txt = getattr(a, "fec_label", a.fec)
-    # no_sr: monoscopi del beacon (make_es.py), trasmessi a qualsiasi SR: niente SR nell'immagine (lo mostra il ricevitore)
+    # no_sr: test cards of the beacon (make_es.py), transmitted at any SR: no SR in the image (the receiver shows it)
     sr_txt = "" if getattr(a, "no_sr", False) else f"SR {a.sr // 1000} kS  "
     free = "".join(ch for ch in (a.label_freq or "") if ch not in "'\\%:;,[]=")
     lines = [a.callsign, f"BEACON DATV  {free}" if free else "BEACON DATV",
@@ -120,15 +120,15 @@ def make_ts(a, bitrate: float, duration: float, path: str, keyint: int = 50, loo
         text = "null"
     fit = "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25"
     if getattr(a, "video", None):
-        vin = ["-stream_loop", "-1", "-i", a.video]          # ripetuto se più corto del loop
+        vin = ["-stream_loop", "-1", "-i", a.video]          # repeated if shorter than the loop
     elif a.image:
         vin = ["-loop", "1", "-framerate", "25", "-i", a.image]
     else:
         vin = ["-f", "lavfi", "-i", "smptehdbars=size=640x360:rate=25"]
         fit = "scale=640:360"
     if loop_s and not getattr(a, "no_band", False):
-        # fascia in basso: scala del loop (tacca ogni secondo), cursore di avanzamento e barra a scanner disegnati con
-        # overlay, che ricalcola la posizione a ogni fotogramma (n = numero del fotogramma; drawbox la calcola una volta)
+        # strip at the bottom: loop scale (tick every second), progress cursor and scanner bar drawn with
+        # overlay, which recomputes the position at every frame (n = frame number; drawbox computes it once)
         nfr = int(round(loop_s * 25))
         band = ["drawbox=x=0:y=300:w=640:h=60:color=black@0.85:t=fill"]
         band += [f"drawbox=x={10 + int(s * 620 / loop_s)}:y=304:w=2:h=10:color=white:t=fill" for s in range(int(loop_s) + 1)]
@@ -148,11 +148,11 @@ def make_ts(a, bitrate: float, duration: float, path: str, keyint: int = 50, loo
            *vargs,
            "-c:v", "libx265", "-preset", "medium", "-b:v", f"{video_k}k",
            "-x265-params", f"keyint={keyint}:min-keyint={keyint}:scenecut=0:bframes=0:vbv-maxrate={video_k}:vbv-bufsize={video_k}:log-level=error",
-           # AAC mono 32 kbit/s come la catena TX del Pd4Pdx (con MP2 il lettore del Portsdown 4 tace dopo ~8 s);
-           # il sine di ffmpeg è già a -18 dBFS
+           # AAC mono 32 kbit/s like the TX chain of the Pd4Pdx (with MP2 the player of the Portsdown 4 goes silent after ~8 s);
+           # the ffmpeg sine is already at -18 dBFS
            "-c:a", "aac", "-b:a", f"{audio_k}k", "-ac", "1", "-ar", "48000",
-           # il loop riparte da capo: il primo pacchetto di ogni flusso segnala la discontinuità di PCR/PTS e dei contatori,
-           # così il ricevitore riaggancia anche l'audio a ogni giro
+           # the loop restarts from the beginning: the first packet of each stream signals the discontinuity of PCR/PTS and of the counters,
+           # so the receiver relocks the audio too at every turn
            "-f", "mpegts", "-muxrate", str(int(bitrate)), "-pcr_period", "40", "-mpegts_flags", "+initial_discontinuity",
            "-metadata", f"service_name={a.callsign}", "-metadata", "service_provider=IZ7PDX BEACON",
            path]
@@ -164,7 +164,7 @@ def cmd_dvbs2(a):
     e = dvbs2.Encoder(a.fec, a.frame, not a.no_pilots)
     bitrate = e.ts_bitrate(a.sr)
     f0 = e.loop_frames()
-    while (f0 * e.frame_symbols) % 4:                         # simboli multipli di 4 (byte interi)
+    while (f0 * e.frame_symbols) % 4:                         # symbols multiple of 4 (whole bytes)
         f0 *= 2
     t0 = f0 * e.frame_symbols / a.sr
     nloop = max(1, round(a.seconds / t0))
@@ -174,26 +174,26 @@ def cmd_dvbs2(a):
     frames = nloop * f0
     packets = frames * e.dfl // 1504
     duration = packets * 1504 / bitrate
-    print(f"DVB-S2 QPSK {a.fec} {a.frame} pilot {'no' if a.no_pilots else 'si'}: TS {bitrate:.0f} bit/s, "
-          f"{e.frame_symbols} simboli/PLFRAME, loop {frames} PLFRAME = {packets} pacchetti = {duration:.2f} s")
+    print(f"DVB-S2 QPSK {a.fec} {a.frame} pilots {'no' if a.no_pilots else 'yes'}: TS {bitrate:.0f} bit/s, "
+          f"{e.frame_symbols} symbols/PLFRAME, loop {frames} PLFRAME = {packets} packets = {duration:.2f} s")
     with tempfile.TemporaryDirectory() as td:
         ts_path = a.ts or os.path.join(td, "beacon.ts")
         if not a.ts:
-            # il contenuto finisce prima della fine del loop: il resto sono pacchetti nulli, e ogni giro riparte da
-            # PAT/PMT e da un'immagine IDR invece di tagliare a metà di un GOP
+            # the content ends before the end of the loop: the rest are null packets, and every turn restarts from
+            # PAT/PMT and from an IDR picture instead of cutting in the middle of a GOP
             make_ts(a, bitrate, duration - 0.5, ts_path)
         ts = Path(ts_path).read_bytes()
         if a.keep_ts:
             Path(a.keep_ts).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ts_path, a.keep_ts)
     if len(ts) % 188 or ts[0] != 0x47:
-        raise SystemExit("il TS non è allineato a pacchetti da 188 byte")
+        raise SystemExit("the TS is not aligned to 188-byte packets")
     have = len(ts) // 188
     if have < packets:
-        print(f"TS di {have} pacchetti: aggiunti {packets - have} pacchetti nulli fino alla fine del loop")
+        print(f"TS of {have} packets: {packets - have} null packets added up to the end of the loop")
         ts += NULL_PACKET * (packets - have)
     elif have > packets:
-        print(f"ATTENZIONE: TS di {have} pacchetti, tagliato a {packets} (il loop riparte a metà del contenuto)")
+        print(f"WARNING: TS of {have} packets, cut to {packets} (the loop restarts in the middle of the content)")
     ts = ts[:packets * 188]
     si, sq = e.encode_loop(ts)
     assert len(si) == frames * e.frame_symbols
@@ -203,23 +203,23 @@ def cmd_dvbs2(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("prbs", help="simboli QPSK casuali (prova del lettore)")
+    s = sub.add_parser("prbs", help="random QPSK symbols (reader test)")
     s.add_argument("--sr", type=int, default=333000)
     s.add_argument("--seconds", type=float, default=10.0)
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("-o", "--output", default="symbols.bin")
     s.set_defaults(func=cmd_prbs)
-    d = sub.add_parser("dvbs2", help="monoscopio o TS codificato in DVB-S2 QPSK")
+    d = sub.add_parser("dvbs2", help="test card or TS encoded in DVB-S2 QPSK")
     d.add_argument("--sr", type=int, default=333000)
     d.add_argument("--fec", default="3/4", choices=dvbs2.RATES)
     d.add_argument("--frame", default="normal", choices=["normal", "short"])
     d.add_argument("--no-pilots", action="store_true")
-    d.add_argument("--seconds", type=float, default=20.0, help="durata desiderata del loop")
+    d.add_argument("--seconds", type=float, default=20.0, help="desired duration of the loop")
     d.add_argument("--callsign", default="IZ7PDX")
     d.add_argument("--label-freq", default="2375.000 MHz")
-    d.add_argument("--image", help="immagine del monoscopio (altrimenti barre SMPTE)")
-    d.add_argument("--ts", help="TS già pronto al bitrate giusto")
-    d.add_argument("--keep-ts", help="salva anche il TS generato")
+    d.add_argument("--image", help="image of the test card (otherwise SMPTE bars)")
+    d.add_argument("--ts", help="TS already ready at the right bitrate")
+    d.add_argument("--keep-ts", help="also save the generated TS")
     d.add_argument("-o", "--output", default="symbols.bin")
     d.set_defaults(func=cmd_dvbs2)
     a = p.parse_args()

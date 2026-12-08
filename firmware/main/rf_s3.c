@@ -1,13 +1,13 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Accesso al DAC I/Q del blocco RF dell'ESP32-S3.
+ * Access to the I/Q DAC of the RF block of the ESP32-S3.
  *
- * Indirizzi ricavati dalla libreria Espressif librftest.a (esp32s3, funzioni dactrig/adctrig) e confrontati con quelli
- * del C3 usati da ESP32-DATV-SA (SP8ESA):
- *   controllo del DAC replay   0x60033D64  (uguale al C3)
- *   banco dati del DAC         0x3FCD0000  (C3: 0x3FCB0000)
- *   assegnazione del banco     0x600C101C  SENSITIVE_INTERNAL_SRAM_USAGE_3_REG, campo MAC_DUMP_USAGE [3:0] = 4
- *                              (C3: 0x600C1020, valore 2 + bit 3)
- *   TX forzato                 g_phyFuns[47]  (C3: g_phyFuns[50], stessa funzione chiamata da force_txtone)
+ * Addresses taken from the Espressif library librftest.a (esp32s3, dactrig/adctrig functions) and compared with those
+ * of the C3 used by ESP32-DATV-SA (SP8ESA):
+ *   replay DAC control         0x60033D64  (same as the C3)
+ *   DAC data bank              0x3FCD0000  (C3: 0x3FCB0000)
+ *   bank assignment            0x600C101C  SENSITIVE_INTERNAL_SRAM_USAGE_3_REG, field MAC_DUMP_USAGE [3:0] = 4
+ *                              (C3: 0x600C1020, value 2 + bit 3)
+ *   forced TX                  g_phyFuns[47]  (C3: g_phyFuns[50], same function called by force_txtone)
  */
 #include "rf_s3.h"
 
@@ -27,7 +27,7 @@
 #include "station_seq.h"
 #include "xtal_cal.h"
 
-/* il blocco RF prende tutto il banco: niente heap né dati statici dentro */
+/* the RF block takes the whole bank: no heap and no static data inside */
 SOC_RESERVE_MEMORY_REGION(0x3fcc0000, 0x3fce0000, s3_rf_dump);
 
 #define DAC_CTRL   0x60033D64u
@@ -66,19 +66,19 @@ void pdx_rf_init(void)
     ESP_ERROR_CHECK(e);
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_ap();      /* per l'access point di configurazione (web_ui.c) */
+    esp_netif_create_default_wifi_ap();      /* for the configuration access point (web_ui.c) */
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     pdx_rf_wifi_null();
 }
 
-/* diagnosi: trame Wi-Fi ricevute in modo promiscuo (il ricevitore della radio resta acceso anche durante la TX) */
+/* diagnosis: Wi-Fi frames received in promiscuous mode (the radio receiver stays on even during the TX) */
 static volatile uint32_t rx_frames;
 static void promisc_rx(void *buf, wifi_promiscuous_pkt_type_t type) { rx_frames++; }
 uint32_t pdx_rf_rx_frames(void) { return rx_frames; }
 
-/* Wi-Fi nello stato del modulatore: modo NULL (nessuna trama trasmessa dal driver), promiscuo, canale 1, PLL su 2412 */
+/* Wi-Fi in the modulator state: NULL mode (no frame transmitted by the driver), promiscuous, channel 1, PLL on 2412 */
 void pdx_rf_wifi_null(void)
 {
     esp_wifi_stop();
@@ -88,10 +88,10 @@ void pdx_rf_wifi_null(void)
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous_rx_cb(promisc_rx));
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
     ESP_ERROR_CHECK(esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE));
-    pdx_rf_tune(2412000);  /* la PHY vuole un canale valido prima del primo TX */
+    pdx_rf_tune(2412000);  /* the PHY wants a valid channel before the first TX */
 }
 
-/* stesso calcolo intero di rfpll_set_freq (quarzo 40 MHz), da verificare sull'S3 */
+/* same integer calculation as rfpll_set_freq (40 MHz crystal), to be verified on the S3 */
 static double pll_hz(unsigned mhz, int khz)
 {
     const int32_t d = 120000;
@@ -149,7 +149,7 @@ static void tx_begin(uint32_t *owner0)
     wr(SRAM_OWNER, (*owner0 & ~0xFu) | 4u);
     __asm__ volatile("memw" ::: "memory");
     wr(DAC_CTRL, rd(DAC_CTRL) & ~(1u << 31));
-    wr(DAC_CTRL, 0x80000u | 1u);               /* una sola parola, ripetuta: il registro DAC "tenuto" */
+    wr(DAC_CTRL, 0x80000u | 1u);               /* a single word, repeated: the DAC register "held" */
     wr(DAC_CTRL, 0x80000u | 1u | (1u << 31));
 }
 
@@ -171,7 +171,7 @@ uint32_t pdx_rf_tx_cw(int amp, uint32_t ms, pdx_rf_abort_fn abort_fn)
     if (amp > PDX_RF_AMP_MAX) amp = PDX_RF_AMP_MAX;
     tx_begin(&owner0);
     DAC_BUF[0] = pdx_rf_dac_word(amp, 0);
-    taskEXIT_CRITICAL(&tx_mux);                /* parola fissa: nessuna scadenza, il sistema può girare */
+    taskEXIT_CRITICAL(&tx_mux);                /* fixed word: no deadline, the system can run */
     const int64_t t0 = esp_timer_get_time();
     uint32_t elapsed_ms = 0, next_tick = 1000;
     while (elapsed_ms < ms) {
@@ -185,15 +185,15 @@ uint32_t pdx_rf_tx_cw(int amp, uint32_t ms, pdx_rf_abort_fn abort_fn)
     return elapsed_ms;
 }
 
-/* tono complesso: I = A cos, Q = A sin, con scadenze sul contatore di cicli; ciclo in IRAM (niente cache della flash) */
+/* complex tone: I = A cos, Q = A sin, with deadlines on the cycle counter; loop in IRAM (no flash cache) */
 #define TONE_LUT  1024u
 static DRAM_ATTR int16_t tone_cos[TONE_LUT];
 static pdx_rf_stats_t last_stats;
 
 const pdx_rf_stats_t *pdx_rf_last_stats(void) { return &last_stats; }
 
-/* noinline: senza, il compilatore inserisce il ciclo nella funzione chiamante (in flash) e IRAM_ATTR si perde: il ciclo
- * girava dalla cache della flash e ogni attività del core 1 sulla cache ritardava i campioni (30/10) */
+/* noinline: without it, the compiler inserts the loop into the calling function (in flash) and IRAM_ATTR is lost: the loop
+ * ran from the flash cache and every activity of core 1 on the cache delayed the samples (30/10) */
 static IRAM_ATTR __attribute__((noinline)) uint32_t tone_loop(uint32_t step, uint32_t period, uint32_t n, uint32_t check_every, pdx_rf_abort_fn abort_fn,
                                     bool measure, pdx_rf_stats_t *st)
 {
@@ -206,12 +206,12 @@ static IRAM_ATTR __attribute__((noinline)) uint32_t tone_loop(uint32_t step, uin
         while ((int32_t)(esp_cpu_get_cycle_count() - tn) < 0) {}
         DAC_BUF[0] = w;
         if (measure) {
-            const uint32_t lag = esp_cpu_get_cycle_count() - tn;   /* cicli di ritardo della scrittura */
+            const uint32_t lag = esp_cpu_get_cycle_count() - tn;   /* cycles of delay of the write */
             if (lag > lag_max) lag_max = lag;
             if (lag > period / 4u) late++;
         }
         tn += period;
-        if (s == next_check) {                                  /* stop richiesto: una lettura ogni check_every campioni */
+        if (s == next_check) {                                  /* stop requested: one read every check_every samples */
             next_check += check_every;
             if (abort_fn && abort_fn()) { s++; break; }
         }
@@ -237,22 +237,22 @@ uint32_t pdx_rf_tx_tone(int amp, int32_t offset_hz, uint32_t fs_hz, uint32_t ms,
         pdx_rf_stats_t st = {0};
         tx_begin(&owner0);
         const uint32_t s = tone_loop(step, period, (uint32_t)((uint64_t)chunk_ms * fs_hz / 1000u),
-                                     chunked ? 0xFFFFFFFFu : fs_hz / 4u /* 4 controlli al secondo */,
+                                     chunked ? 0xFFFFFFFFu : fs_hz / 4u /* 4 checks per second */,
                                      chunked ? NULL : abort_fn, measure, &st);
         tx_end(owner0);
         last_stats.samples += st.samples;
         last_stats.late += st.late;
         if (st.lag_max > last_stats.lag_max) last_stats.lag_max = st.lag_max;
         done_ms += (uint32_t)((uint64_t)s * 1000u / fs_hz);
-        if (s * 1000ull < (uint64_t)chunk_ms * fs_hz) break;      /* fermato dallo stop */
+        if (s * 1000ull < (uint64_t)chunk_ms * fs_hz) break;      /* stopped by the stop */
         if (chunked && abort_fn && abort_fn()) break;
     }
     return done_ms;
 }
 
-/* ------------------------------------------------------------ QPSK con RRC
- * Ogni campione di uscita è la somma di 8 simboli (±1) pesati dal filtro: con 8 bit di storia dei simboli I (o Q) la somma
- * è precalcolata in QPSK_T[fase][storia]. Per campione: 2 letture, l'impacchettamento e una scrittura nel DAC. */
+/* ------------------------------------------------------------ QPSK with RRC
+ * Each output sample is the sum of 8 symbols (±1) weighted by the filter: with 8 bits of history of the I (or Q) symbols the sum
+ * is precomputed in QPSK_T[phase][history]. Per sample: 2 reads, the packing and one write into the DAC. */
 #define QPSK_SPAN    8u
 #define QPSK_SPS_MAX 16u
 #define QPSK_BETA    0.35f
@@ -264,7 +264,7 @@ uint32_t pdx_rf_qpsk_sps(uint32_t sr)
     return sps < 4u ? 4u : sps > QPSK_SPS_MAX ? QPSK_SPS_MAX : sps;
 }
 
-static float rrc(float t, float b)  /* t in simboli */
+static float rrc(float t, float b)  /* t in symbols */
 {
     const float pi = 3.14159265f;
     if (fabsf(t) < 1e-6f) return 1.0f - b + 4.0f * b / pi;
@@ -274,8 +274,8 @@ static float rrc(float t, float b)  /* t in simboli */
            (pi * t * (1.0f - (4.0f * b * t) * (4.0f * b * t)));
 }
 
-/* tabella per un ramo: il bit m della storia è il simbolo di m periodi fa (bit 0 = il più recente) */
-/* sign = -1 sul ramo Q: complesso coniugato, cioè spettro invertito (mixer esterno con oscillatore sopra la IF) */
+/* table for one branch: bit m of the history is the symbol of m periods ago (bit 0 = the most recent) */
+/* sign = -1 on the Q branch: complex conjugate, i.e. inverted spectrum (external mixer with the oscillator above the IF) */
 static bool iq_invert;
 void pdx_rf_set_invert(bool on) { iq_invert = on; }
 
@@ -299,8 +299,8 @@ static void qpsk_build(uint32_t sps, int amp, int dc, int sign, int16_t (*t)[256
         }
 }
 
-/* noinline: senza, il compilatore inserisce il ciclo nella funzione chiamante (in flash) e IRAM_ATTR si perde: il ciclo
- * girava dalla cache della flash e ogni attività del core 1 sulla cache ritardava i campioni (30/10) */
+/* noinline: without it, the compiler inserts the loop into the calling function (in flash) and IRAM_ATTR is lost: the loop
+ * ran from the flash cache and every activity of core 1 on the cache delayed the samples (30/10) */
 static IRAM_ATTR __attribute__((noinline)) uint32_t qpsk_loop(uint32_t sps, uint32_t period, uint32_t rem, uint32_t fs, uint32_t nsym,
                                     uint32_t check_every, pdx_rf_abort_fn abort_fn, pdx_rf_stats_t *st, const int16_t *ti,
                                     const int16_t *tq)
@@ -308,7 +308,7 @@ static IRAM_ATTR __attribute__((noinline)) uint32_t qpsk_loop(uint32_t sps, uint
     uint32_t hi = 0, hq = 0, rng = 0x2545F491u, frac = 0, lag_max = 0, late = 0, sym = 0, next_check = check_every;
     uint32_t tn = esp_cpu_get_cycle_count() + 2000u;
     for (; sym < nsym; sym++) {
-        rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;  /* xorshift32: 2 bit per simbolo */
+        rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;  /* xorshift32: 2 bits per symbol */
         hi = ((hi << 1) | (rng & 1u)) & 0xFFu;
         hq = ((hq << 1) | ((rng >> 1) & 1u)) & 0xFFu;
         const int16_t *ri = ti + hi, *rq = tq + hq;
@@ -319,14 +319,14 @@ static IRAM_ATTR __attribute__((noinline)) uint32_t qpsk_loop(uint32_t sps, uint
             const uint32_t lag = esp_cpu_get_cycle_count() - tn;
             if (lag > lag_max) lag_max = lag;
             if (lag > period / 4u) late++;
-            tn += period;                                   /* scadenze razionali: CPU_HZ / fs senza errore cumulato */
+            tn += period;                                   /* rational deadlines: CPU_HZ / fs without accumulated error */
             frac += rem;
             if (frac >= fs) { frac -= fs; tn++; }
         }
         if (sym == next_check) {
             next_check += check_every;
             if (abort_fn && abort_fn()) { sym++; break; }
-            /* l'orologio dei campioni prosegue: riallinearlo qui farebbe saltare la fase dei simboli (29/10) */
+            /* the sample clock keeps going: realigning it here would make the symbol phase jump (29/10) */
         }
     }
     st->samples = sym * sps;
@@ -353,10 +353,10 @@ uint32_t pdx_rf_tx_qpsk(int amp, uint32_t sr, int dci, int dcq, uint32_t ms, pdx
     return (uint32_t)((uint64_t)sym * 1000u / sr);
 }
 
-/* QPSK da un flusso di simboli: 4 simboli per byte nel buffer circolare (bit 0 = I, bit 1 = Q, 1 = +1, primo simbolo nei
- * bit bassi). Il buffer lo riempie un altro core; se si svuota si contano gli svuotamenti e si ripete l'ultimo byte. */
-/* noinline: senza, il compilatore inserisce il ciclo nella funzione chiamante (in flash) e IRAM_ATTR si perde: il ciclo
- * girava dalla cache della flash e ogni attività del core 1 sulla cache ritardava i campioni (30/10) */
+/* QPSK from a symbol stream: 4 symbols per byte in the circular buffer (bit 0 = I, bit 1 = Q, 1 = +1, first symbol in the
+ * low bits). The buffer is filled by another core; if it runs empty the underruns are counted and the last byte is repeated. */
+/* noinline: without it, the compiler inserts the loop into the calling function (in flash) and IRAM_ATTR is lost: the loop
+ * ran from the flash cache and every activity of core 1 on the cache delayed the samples (30/10) */
 static IRAM_ATTR __attribute__((noinline)) uint32_t qpsk_ring_loop(uint32_t sps, uint32_t period, uint32_t rem, uint32_t fs, uint32_t nsym,
                                          uint32_t check_every, pdx_rf_abort_fn abort_fn, pdx_rf_stats_t *st,
                                          const int16_t *ti, const int16_t *tq, pdx_rf_ring_t *rb)
@@ -388,7 +388,7 @@ static IRAM_ATTR __attribute__((noinline)) uint32_t qpsk_ring_loop(uint32_t sps,
         if (sym == next_check) {
             next_check += check_every;
             if (abort_fn && abort_fn()) { sym++; break; }
-            /* l'orologio dei campioni prosegue: riallinearlo qui farebbe saltare la fase dei simboli (29/10) */
+            /* the sample clock keeps going: realigning it here would make the symbol phase jump (29/10) */
         }
     }
     st->samples = sym * sps;
@@ -415,7 +415,7 @@ uint32_t pdx_rf_tx_qpsk_ring(int amp, uint32_t sr, int dci, int dcq, uint32_t ms
     for (int k = 0; k < 8; k++) pdx_diag_late[k] = 0;
     const uint32_t nsym = (uint32_t)((uint64_t)ms * sr / 1000u) & ~3u;
     tx_begin(&owner0);
-    /* stop controllato ogni 1/4 s, su un multiplo di 4 simboli (inizio di un byte) */
+    /* stop checked every 1/4 s, on a multiple of 4 symbols (start of a byte) */
     const uint32_t sym = qpsk_ring_loop(sps, CPU_HZ / fs, CPU_HZ % fs, fs, nsym, (sr / 4u) & ~3u, abort_fn, &last_stats,
                                         &qpsk_t[0][0], &qpsk_tq[0][0], rb);
     tx_end(owner0);

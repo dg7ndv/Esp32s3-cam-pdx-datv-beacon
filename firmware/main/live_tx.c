@@ -1,6 +1,6 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Catena del TS generato sull'ESP (vedi live_tx.h). Durante la TX il core 0 ha gli interrupt mascherati e il tick di
- * FreeRTOS è fermo: il produttore sul core 1 aspetta con esp_rom_delay_us, mai con vTaskDelay. */
+ * Chain of the TS generated on the ESP (see live_tx.h). During the TX core 0 has its interrupts masked and the
+ * FreeRTOS tick is stopped: the producer on core 1 waits with esp_rom_delay_us, never with vTaskDelay. */
 #include "live_tx.h"
 
 #include <stdio.h>
@@ -21,14 +21,14 @@ typedef struct {
     pdx_s2_t s2;
     pdx_mux_t mux;
     pdx_rf_ring_t *rb;
-    uint8_t *field, *tmp;                /* DATA FIELD; simboli di un PLFRAME (più quelli rimasti dal precedente) */
+    uint8_t *field, *tmp;                /* DATA FIELD; symbols of a PLFRAME (plus those left over from the previous one) */
     uint8_t pkt[188];
-    uint32_t pkt_pos;                    /* byte del pacchetto corrente già usati (188 = da prendere) */
+    uint32_t pkt_pos;                    /* bytes of the current packet already used (188 = to be taken) */
     uint8_t prev_crc;
-    uint8_t carry_byte, carry_n;         /* simboli che non riempivano un byte alla fine del frame precedente */
+    uint8_t carry_byte, carry_n;         /* symbols that did not fill a byte at the end of the previous frame */
     volatile bool run, done;
     uint32_t frames, enc_max_us, wait_us;
-    /* video dal vivo */
+    /* live video */
     const pdx_live_cfg_t *cfg;
     int fps, kbps;
     bool no_audio;                       /* immagine fissa a SR basso: TS senza audio */
@@ -38,9 +38,9 @@ typedef struct {
 } live_t;
 
 #define VBUF_CAP (64u * 1024u)
-#define CAM_DELAY_90K 90000u             /* PTS di un fotogramma = tempo del multiplexer + 1 s */
+#define CAM_DELAY_90K 90000u             /* PTS of a frame = multiplexer time + 1 s */
 
-static const char *const VIDEO_NAMES[] = {"monoscopio", "camera", "camera in PiP", "immagine fissa"};
+static const char *const VIDEO_NAMES[] = {"test card", "camera", "camera in PiP", "still image"};
 const char *pdx_live_video_name(pdx_live_video_t v) { return v <= PDX_LV_IMG ? VIDEO_NAMES[v] : "?"; }
 
 static bool live_video(const pdx_live_cfg_t *c) { return c->video != PDX_LV_ES; }
@@ -73,7 +73,7 @@ static void live_overlay(uint8_t *yuyv, int w, int h, void *ctx)
                  L->cfg->fec, loc ? "  " : "", loc ? loc : "");
         pdx_ovl_text(yuyv, w, h, 6, 40, s, 1);
     }
-    /* 320x180 (06/11): con la risposta la telemetria va accanto al nominativo, la riga 60 è della fascia del QRK */
+    /* 320x180 (06/11): with the reply the telemetry goes next to the callsign, row 60 belongs to the QRK strip */
     if (L->cfg->telem) {
         if (!reply) pdx_ovl_text(yuyv, w, h, 6, L->cfg->ovl_full ? 60 : 4, L->cfg->telem, 1);
         else if (L->cfg->ovl_full) {
@@ -82,8 +82,8 @@ static void live_overlay(uint8_t *yuyv, int w, int h, void *ctx)
         }
     }
     if (reply) {
-        /* fascia rossa 58..141: QSO <QRZ> (x2) e tre righe di QRK; il riquadro del ricevuto sta a destra (pip_x) */
-        pdx_ovl_box50(yuyv, w, h, 0, 58, L->cfg->pip_x > 40 ? L->cfg->pip_x - 6 : w, 84, 60, 100, 200);   /* rosso al 50% */
+        /* red strip 58..141: QSO <CALL> (x2) and three QRK lines; the box of the received signal is on the right (pip_x) */
+        pdx_ovl_box50(yuyv, w, h, 0, 58, L->cfg->pip_x > 40 ? L->cfg->pip_x - 6 : w, 84, 60, 100, 200);   /* red at 50% */
         pdx_ovl_text(yuyv, w, h, 8, 59, L->cfg->qrk1, 2);
         if (L->cfg->qrk2) pdx_ovl_text(yuyv, w, h, 8, 92, L->cfg->qrk2, 1);
         if (L->cfg->qrk3) pdx_ovl_text(yuyv, w, h, 8, 108, L->cfg->qrk3, 1);
@@ -99,14 +99,14 @@ static void live_overlay(uint8_t *yuyv, int w, int h, void *ctx)
     snprintf(s, sizeof(s), "%s %05u  T %02u:%02u", tag[L->cfg->video], (unsigned)L->cam_frames, (unsigned)(t / 60u),
              (unsigned)(t % 60u));
     pdx_ovl_text(yuyv, w, h, 6, h - 20, s, 1);
-    /* barra che avanza di un passo per fotogramma: un fotogramma perso si vede come un salto */
-    const int bw = L->cfg->pip_x > 40 ? L->cfg->pip_x - 6 : w;   /* con il riquadro la barra si ferma prima */
+    /* bar that advances one step per frame: a lost frame shows up as a jump */
+    const int bw = L->cfg->pip_x > 40 ? L->cfg->pip_x - 6 : w;   /* with the box the bar stops earlier */
     const int x = 6 + (int)((L->cam_frames * 12u) % (unsigned)(bw - 24));
     pdx_ovl_box(yuyv, w, h, 0, h - 26, bw, 4, 16, 128, 128);
     pdx_ovl_box(yuyv, w, h, x, h - 26, 12, 4, 210, 16, 146);
 }
 
-/* un fotogramma dal vivo nella coda del multiplexer; false se non c'era posto o è fallito */
+/* one live frame into the multiplexer queue; false if there was no room or it failed */
 static bool video_step(live_t *L)
 {
     if (!pdx_mux_vq_space(&L->mux)) return false;
@@ -158,14 +158,14 @@ static const char *prepare(live_t *L, const pdx_live_cfg_t *c, double rate)
         L->kbps = k > 300 ? 300 : k;
         if (L->kbps < (L->no_audio ? 12 : 60)) return "bitrate troppo basso per il video dal vivo";
         for (int i = 0; i < PDX_VQ_LEN; i++)
-            if (!(L->vbuf[i] = heap_caps_malloc(VBUF_CAP, MALLOC_CAP_SPIRAM))) return "memoria";
+            if (!(L->vbuf[i] = heap_caps_malloc(VBUF_CAP, MALLOC_CAP_SPIRAM))) return "memory";
     }
     const char *e = pdx_mux_init(&L->mux, c->es, rate, c->service, c->provider, live_video(c));
     L->mux.no_audio = L->no_audio;
     return e;
 }
 
-/* un DATA FIELD dal flusso dei pacchetti con il CRC-8 al posto del sync byte (5.1.4); SYNCD = bit fino al primo pacchetto */
+/* a DATA FIELD from the packet stream with the CRC-8 in place of the sync byte (5.1.4); SYNCD = bits up to the first packet */
 static uint16_t next_field(live_t *L)
 {
     const uint32_t nb = L->s2.dfl / 8u;
@@ -190,12 +190,12 @@ static uint16_t next_field(live_t *L)
     return syncd;
 }
 
-/* codifica un PLFRAME e lo mette nel buffer circolare; false se fermato mentre aspettava spazio */
+/* encodes a PLFRAME and puts it into the circular buffer; false if stopped while waiting for space */
 static bool produce_frame(live_t *L)
 {
     pdx_diag_phase = 1;                                   /* multiplexer + DATA FIELD */
     const uint16_t syncd = next_field(L);
-    pdx_diag_phase = 2;                                   /* codifica DVB-S2 */
+    pdx_diag_phase = 2;                                   /* DVB-S2 encoding */
     const int64_t t0 = esp_timer_get_time();
     L->tmp[0] = L->carry_byte;
     pdx_s2_out_t out = {.buf = L->tmp, .pos = L->carry_n};
@@ -205,13 +205,13 @@ static bool produce_frame(live_t *L)
     const uint32_t full = out.pos / 4u;
     pdx_rf_ring_t *rb = L->rb;
     const uint32_t mask = rb->size - 1u;
-    pdx_diag_phase = 3;                                   /* attesa di spazio */
-    while (rb->size - (rb->w - rb->r) < full) {           /* attesa attiva: il tick è fermo durante la TX */
+    pdx_diag_phase = 3;                                   /* waiting for space */
+    while (rb->size - (rb->w - rb->r) < full) {           /* busy wait: the tick is stopped during the TX */
         if (!L->run) return false;
         esp_rom_delay_us(200);
         L->wait_us += 200;
     }
-    pdx_diag_phase = 4;                                   /* copia nel buffer circolare */
+    pdx_diag_phase = 4;                                   /* copy into the circular buffer */
     uint32_t w = rb->w;
     for (uint32_t i = 0; i < full; i++) rb->buf[(w + i) & mask] = L->tmp[i];
     __asm__ volatile("memw" ::: "memory");
@@ -229,11 +229,11 @@ static void producer(void *arg)
     if (!live_video(L->cfg)) {
         while (L->run && produce_frame(L)) {}
     } else {
-        /* camera e encoder inizializzati qui: interrupt e task della camera sul core 1 */
+        /* camera and encoder initialized here: camera interrupts and task on core 1 */
         L->cam_err = pdx_cam_live_init(L->fps, L->kbps, L->cfg->video != PDX_LV_IMG);
         const uint32_t need = L->s2.nsym / 4u + 2u;
         while (L->run && !L->cam_err) {
-            /* prima il buffer dei simboli pieno (circa 0,4 s), poi un fotogramma (circa 150 ms) */
+            /* first the symbol buffer full (about 0.4 s), then one frame (about 150 ms) */
             while (L->run && L->rb->size - (L->rb->w - L->rb->r) >= need) produce_frame(L);
             if (!L->run) break;
             if (!video_step(L)) esp_rom_delay_us(500);
@@ -255,16 +255,16 @@ static void live_free(live_t *L)
 uint32_t pdx_live_play(const pdx_live_cfg_t *c, uint32_t ms, pdx_rf_abort_fn abort_fn, const char **why)
 {
     *why = NULL;
-    pdx_live_cfg_t mono;                                  /* deve vivere fino alla fine della TX (L->cfg punta qui) */
+    pdx_live_cfg_t mono;                                  /* must live until the end of the TX (L->cfg points here) */
     if (live_video(c) && c->sr > PDX_LIVE_SR_MAX) {
-        printf("LIVE %s non disponibile a %u kS (massimo %u kS): monoscopio standard\n", pdx_live_video_name(c->video),
+        printf("LIVE %s not available at %u kS (maximum %u kS): standard test card\n", pdx_live_video_name(c->video),
                (unsigned)(c->sr / 1000u), (unsigned)(PDX_LIVE_SR_MAX / 1000u));
         mono = *c;
         mono.video = PDX_LV_ES;
         c = &mono;
     }
     live_t *L = heap_caps_calloc(1, sizeof(live_t), MALLOC_CAP_SPIRAM);
-    if (!L) { *why = "memoria"; return 0; }
+    if (!L) { *why = "memory"; return 0; }
     const char *e = pdx_s2_init(&L->s2, c->fec, c->shortf, c->pilots);
     if (e) { *why = e; heap_caps_free(L); return 0; }
     const double rate = pdx_s2_ts_bitrate(&L->s2, c->sr);
@@ -272,7 +272,7 @@ uint32_t pdx_live_play(const pdx_live_cfg_t *c, uint32_t ms, pdx_rf_abort_fn abo
     L->field = heap_caps_malloc(L->s2.dfl / 8u, MALLOC_CAP_SPIRAM);
     L->tmp = heap_caps_calloc(1, L->s2.nsym / 4u + 2u, MALLOC_CAP_SPIRAM);
     if (e || !L->field || !L->tmp) {
-        *why = e ? e : "memoria";
+        *why = e ? e : "memory";
         live_free(L);
         return 0;
     }
@@ -280,9 +280,9 @@ uint32_t pdx_live_play(const pdx_live_cfg_t *c, uint32_t ms, pdx_rf_abort_fn abo
     L->rb->w = L->rb->r = 0;
     L->pkt_pos = 188u;
     L->run = true;
-    /* stack ampio (l'encoder H.264 ne vuole circa 16 KB) e in PSRAM, per non consumare RAM interna */
+    /* large stack (the H.264 encoder needs about 16 KB) and in PSRAM, so as not to use internal RAM */
     xTaskCreatePinnedToCoreWithCaps(producer, "live_s2", 16384, L, 10, NULL, 1, MALLOC_CAP_SPIRAM);
-    while (L->rb->w < L->rb->size / 2u && !L->done) vTaskDelay(1);   /* metà buffer pieno prima di partire */
+    while (L->rb->w < L->rb->size / 2u && !L->done) vTaskDelay(1);   /* half buffer full before starting */
     if (L->cam_err) {
         *why = L->cam_err;
         L->run = false;
@@ -290,7 +290,7 @@ uint32_t pdx_live_play(const pdx_live_cfg_t *c, uint32_t ms, pdx_rf_abort_fn abo
         live_free(L);
         return 0;
     }
-    printf("LIVE TS %.0f bit/s, PLFRAME %u simboli, DATA FIELD %u bit, %u frame pronti\n", rate, (unsigned)L->s2.nsym,
+    printf("LIVE TS %.0f bit/s, PLFRAME %u symbols, DATA FIELD %u bits, %u frames ready\n", rate, (unsigned)L->s2.nsym,
            (unsigned)L->s2.dfl, (unsigned)L->frames);
     if (live_video(c)) printf("LIVE video %s: H.264 %dx%d, %d fps, %d kbit/s\n", pdx_live_video_name(c->video), PDX_CAM_W,
                               PDX_CAM_H, L->fps, L->kbps);
@@ -299,16 +299,16 @@ uint32_t pdx_live_play(const pdx_live_cfg_t *c, uint32_t ms, pdx_rf_abort_fn abo
     L->run = false;
     while (!L->done) vTaskDelay(1);
     const pdx_mux_t *m = &L->mux;
-    printf("LIVE buffer simboli vuoto %u volte\n", (unsigned)pdx_rf_last_stats()->underruns);
-    printf("DIAG campioni in ritardo per fase: altro %u, mux %u, codifica %u, attesa %u, copia %u\n",
+    printf("LIVE symbol buffer empty %u times\n", (unsigned)pdx_rf_last_stats()->underruns);
+    printf("DIAG late samples per phase: other %u, mux %u, encoding %u, waiting %u, copy %u\n",
            (unsigned)pdx_diag_late[0], (unsigned)pdx_diag_late[1], (unsigned)pdx_diag_late[2],
            (unsigned)pdx_diag_late[3], (unsigned)pdx_diag_late[4]);
-    printf("LIVE %u PLFRAME, codifica max %u us, attesa spazio %u ms; TS: video %u, audio %u, nulli %u pacchetti, "
-           "PES in ritardo %u, giri del loop %u\n", (unsigned)L->frames, (unsigned)L->enc_max_us,
+    printf("LIVE %u PLFRAME, max encoding %u us, space wait %u ms; TS: video %u, audio %u, null %u packets, "
+           "late PES %u, loop turns %u\n", (unsigned)L->frames, (unsigned)L->enc_max_us,
            (unsigned)(L->wait_us / 1000u), (unsigned)m->stats_video, (unsigned)m->stats_audio,
            (unsigned)m->stats_null, (unsigned)m->late, (unsigned)(live_video(c) ? m->a.loop : m->v.loop));
     if (live_video(c))
-        printf("LIVE %u fotogrammi (%.1f fps), persi %u, codifica media %u ms max %u ms, %.0f kbit/s video\n",
+        printf("LIVE %u frames (%.1f fps), lost %u, average encoding %u ms max %u ms, %.0f kbit/s video\n",
                (unsigned)L->cam_frames, L->cam_frames * 1000.0 / (done_ms ? done_ms : 1), (unsigned)L->cam_dropped,
                (unsigned)(L->cam_frames ? L->cam_enc_sum_us / L->cam_frames / 1000u : 0),
                (unsigned)(L->cam_enc_max_us / 1000u), L->cam_bytes * 8.0 / (done_ms ? done_ms : 1));
@@ -316,7 +316,7 @@ uint32_t pdx_live_play(const pdx_live_cfg_t *c, uint32_t ms, pdx_rf_abort_fn abo
     return done_ms;
 }
 
-/* ------------------------------------------------------------ diagnosi senza RF: TS di un modo dal vivo */
+/* ------------------------------------------------------------ diagnosis without RF: TS of a live mode */
 typedef struct {
     live_t *L;
     uint32_t npk;
@@ -334,7 +334,7 @@ static void dump_task(void *arg)
     while (!L->cam_err && sent < j->npk) {
         const int64_t t0 = esp_timer_get_time();
         video_step(L);
-        /* i pacchetti che il TS avrebbe trasmesso nel tempo della composizione e della codifica */
+        /* the packets the TS would have transmitted during the composition and encoding time */
         uint32_t n = (uint32_t)((esp_timer_get_time() - t0) * pkt_per_us) + 1u;
         for (; n && sent < j->npk; n--, sent++) {
             pdx_mux_next(&L->mux, pk);
@@ -350,9 +350,9 @@ static void dump_task(void *arg)
 
 const char *pdx_live_dump(const pdx_live_cfg_t *c, uint32_t npk)
 {
-    if (!live_video(c)) return "solo per i modi dal vivo (camera, PiP, immagine)";
+    if (!live_video(c)) return "only for the live modes (camera, PiP, image)";
     live_t *L = heap_caps_calloc(1, sizeof(live_t), MALLOC_CAP_SPIRAM);
-    if (!L) return "memoria";
+    if (!L) return "memory";
     const char *e = pdx_s2_init(&L->s2, c->fec, c->shortf, c->pilots);
     if (!e) e = prepare(L, c, pdx_s2_ts_bitrate(&L->s2, c->sr));
     if (!e) {
@@ -360,8 +360,8 @@ const char *pdx_live_dump(const pdx_live_cfg_t *c, uint32_t npk)
         xTaskCreatePinnedToCoreWithCaps(dump_task, "live_dump", 16384, &j, 5, NULL, 1, MALLOC_CAP_SPIRAM);
         while (!j.done) vTaskDelay(pdMS_TO_TICKS(10));
         if (L->cam_err) e = L->cam_err;
-        printf("DUMP fine: %u fotogrammi, persi %u, codifica media %u ms, %d kbit/s, video %u, audio %u, nulli %u, "
-               "ritardo %u\n", (unsigned)L->cam_frames, (unsigned)L->cam_dropped,
+        printf("DUMP end: %u frames, lost %u, average encoding %u ms, %d kbit/s, video %u, audio %u, null %u, "
+               "delay %u\n", (unsigned)L->cam_frames, (unsigned)L->cam_dropped,
                (unsigned)(L->cam_frames ? L->cam_enc_sum_us / L->cam_frames / 1000u : 0), L->kbps,
                (unsigned)L->mux.stats_video, (unsigned)L->mux.stats_audio, (unsigned)L->mux.stats_null,
                (unsigned)L->mux.late);

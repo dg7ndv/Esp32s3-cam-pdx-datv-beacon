@@ -1,9 +1,9 @@
-"""ESP32-S3_PDX Parrot (IZ7PDX, GPL-3.0) - P1a: cattura grezza dal ricevitore dell'ESP32-S3 e analisi sul PC.
+"""ESP32-S3_PDX Parrot (IZ7PDX, GPL-3.0) - P1a: raw capture from the receiver of the ESP32-S3 and analysis on the PC.
 
-Invia "RXCAP <MHz> [guadagno]" sulla seriale, riceve 16384 coppie I/Q a 16 Msps (10 bit con segno), salva la cattura
-(.cs16 + .json) e lo spettro (PNG), e stampa livello del rumore, componente continua e righe più forti.
+Sends "RXCAP <MHz> [gain]" on the serial port, receives 16384 I/Q pairs at 16 Msps (10 bit signed), saves the capture
+(.cs16 + .json) and the spectrum (PNG), and prints noise level, DC component and strongest lines.
 
-Uso: python rx_capture.py COM5 2399.0 [--gain 60] [--name prova] [--mark 2400.0]
+Usage: python rx_capture.py COM5 2399.0 [--gain 60] [--name test] [--mark 2400.0]
 """
 import argparse
 import json
@@ -46,7 +46,7 @@ def capture(port, mhz, gain, timeout=60):
                 p.close()
                 raise SystemExit(s)
     p.close()
-    raise SystemExit(f"tempo scaduto: {len(words)} parole ricevute")
+    raise SystemExit(f"timeout: {len(words)} words received")
 
 
 def to_iq(w):
@@ -60,19 +60,19 @@ def to_iq(w):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port")
-    ap.add_argument("mhz", type=float, help="frequenza del LO")
+    ap.add_argument("mhz", type=float, help="frequency of the LO")
     ap.add_argument("--gain", type=int, default=60)
     ap.add_argument("--name", default="")
-    ap.add_argument("--mark", type=float, action="append", default=[], help="frequenza da cercare (MHz), ripetibile")
+    ap.add_argument("--mark", type=float, action="append", default=[], help="frequency to look for (MHz), repeatable")
     a = ap.parse_args()
     OUT.mkdir(exist_ok=True)
     head, w = capture(a.port, a.mhz, a.gain)
     i, q = to_iq(w)
     fs = 16e6
     name = a.name or f"rx_{a.mhz:.3f}_g{a.gain}"
-    np.stack([i, -q], 1).astype(np.int16).tofile(OUT / f"{name}.cs16")   # già coniugato
-    # lo spettro del motore di cattura è invertito (prova del 02/11 con l'armonica del quarzo a 2400 MHz): si usa il
-    # coniugato, I - jQ, per avere le frequenze al loro posto
+    np.stack([i, -q], 1).astype(np.int16).tofile(OUT / f"{name}.cs16")   # already conjugated
+    # the spectrum of the capture engine is inverted (test of 02/11 with the crystal harmonic at 2400 MHz): the
+    # conjugate, I - jQ, is used to have the frequencies in their place
     x = (i - i.mean()) - 1j * (q - q.mean())
     n = len(x)
     win = np.hanning(n)
@@ -84,7 +84,7 @@ def main():
     rep = {"head": head, "pairs": int(n), "rms_i": float(i.std()), "rms_q": float(q.std()),
            "dc_i": float(i.mean()), "dc_q": float(q.mean()), "peak_abs": int(max(np.abs(i).max(), np.abs(q).max())),
            "floor_db": round(floor, 1)}
-    # righe più forti (lontano dalla continua), a distanza di almeno 20 kHz l'una dall'altra
+    # strongest lines (far from DC), at least 20 kHz apart from one another
     order = np.argsort(p)[::-1]
     lines = []
     for k in order:
@@ -103,11 +103,11 @@ def main():
                                             "above_floor_db": round(float(p[kk]) - floor, 1)})
     (OUT / f"{name}.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
     print(f"I rms {rep['rms_i']:.1f}  Q rms {rep['rms_q']:.1f}  DC {rep['dc_i']:+.1f}/{rep['dc_q']:+.1f}  "
-          f"picco {rep['peak_abs']}/511  rumore {floor:.1f} dB")
+          f"peak {rep['peak_abs']}/511  noise {floor:.1f} dB")
     for l in rep["lines"]:
-        print(f"  riga {l['rf_mhz']:.4f} MHz ({l['off_khz']:+.1f} kHz)  {l['above_floor_db']:+.1f} dB sul rumore")
+        print(f"  line {l['rf_mhz']:.4f} MHz ({l['off_khz']:+.1f} kHz)  {l['above_floor_db']:+.1f} dB above the noise")
     for m in rep.get("marks", []):
-        print(f"  cercata {m['mhz']} MHz: trovata {m['found_mhz']} MHz, {m['above_floor_db']:+.1f} dB sul rumore")
+        print(f"  searched {m['mhz']} MHz: found {m['found_mhz']} MHz, {m['above_floor_db']:+.1f} dB above the noise")
     try:
         from PIL import Image, ImageDraw
         W, H = 800, 300

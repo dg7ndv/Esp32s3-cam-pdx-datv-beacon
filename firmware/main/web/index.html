@@ -539,12 +539,12 @@ mode_cfg:'الإعداد',mode_tx:'المنارة تبث',mode_test:'إرسال 
 let L='it';
 function t(k){return(T[L]&&T[L][k])||(T.en&&T.en[k])||T.it[k]||k}
 let esMax=3,lastStatus='conn',lastMedia=null,lastMode='';
-// messaggi del firmware (in italiano) tradotti nella lingua scelta
-const SRV=[['configurazione salvata','saved'],['errore NVS','nvs_err'],['valori predefiniti','defaults'],['beacon in partenza','starting'],
- ['file personalizzato cancellato','erased'],['cancellazione non riuscita','erase_fail']];
-function srv(m){for(const[a,k]of SRV)if(m.startsWith(a))return t(k);if(m.startsWith('caricato: '))return t('loaded')+': '+m.slice(10);return m}
-const MODES={'configurazione':'mode_cfg','beacon in TX':'mode_tx','prova in TX':'mode_test'};
-function media(v){return v==='assente'?t('absent'):v}
+// firmware messages (in English) translated into the chosen language
+const SRV=[['configuration saved','saved'],['NVS error','nvs_err'],['default values','defaults'],['beacon starting','starting'],
+ ['custom file erased','erased'],['erase failed','erase_fail']];
+function srv(m){for(const[a,k]of SRV)if(m.startsWith(a))return t(k);if(m.startsWith('loaded: '))return t('loaded')+': '+m.slice(8);return m}
+const MODES={'configuration':'mode_cfg','beacon in TX':'mode_tx','test TX':'mode_test'};
+function media(v){return v==='missing'?t('absent'):v}
 function setLang(l){L=T[l]?l:'en';try{localStorage.setItem('lang',L)}catch(e){}
  document.documentElement.lang=L;document.documentElement.dir=L==='ar'?'rtl':'ltr';
  document.querySelectorAll('[data-t]').forEach(e=>{const v=t(e.dataset.t);if(v.includes('<'))e.innerHTML=v.replace('{max}',esMax);else e.textContent=v});
@@ -555,7 +555,7 @@ function setLang(l){L=T[l]?l:'en';try{localStorage.setItem('lang',L)}catch(e){}
 function st(k){lastStatus=k;$('st').textContent=t(k);$('st').className='st '+({online:'ok',offline:'bad',intx:'warn'}[k]||'')}
 for(const l of Object.keys(FLAGS)){const b=document.createElement('button');b.type='button';b.dataset.l=l;b.title=NAMES[l];b.setAttribute('aria-label',NAMES[l]);
  b.innerHTML=FLAGS[l];b.onclick=()=>setLang(l);$('langs').appendChild(b)}
-// ---- stato e configurazione
+// ---- status and configuration
 function msg(m,c){const e=$('msg');e.textContent=m;e.className=c||''}
 let lastCfg=null;
 function showFinal(){if(!lastCfg)return;$('final').textContent=lastCfg.final.toFixed(3);$('inv').textContent=lastCfg.inv?t('inv_note'):''}
@@ -578,7 +578,7 @@ async function post(u,b){const r=await fetch(u,{method:'POST',body:b});return r.
 async function apply(){const j=await post('/api/set',body());$('appass').value='';fill(j.cfg);
  if(j.ok)msg(t('applied'),'ok');else msg(t('errors')+': '+j.errors.map(e=>e.split(':')[0]).join(', '),'bad');return j.ok}
 $('f').onsubmit=e=>{e.preventDefault();apply()};
-// ---- schema del ciclo: durate dai campi della pagina (anche prima di Applica)
+// ---- cycle diagram: durations from the page fields (even before Apply)
 function num(id){const v=parseInt($(id).value,10);return isNaN(v)?0:v}
 function sched(){const svg=$('sched');if(!svg)return;
  const M=num('mono'),C=num('cam'),P=num('pause'),W=num('wait'),R=num('preply'),S=num('pstab'),par=$('parrot').checked,au=$('auto').checked;
@@ -598,7 +598,7 @@ function sched(){const svg=$('sched');if(!svg)return;
  lab(300,y+hh+30,t('sc_cycle').replace('{s}',cyc),'middle');
  const tx=Math.round(100*(M+C)/cyc);let txt=t('sc_ratio').replace('{tx}',tx).replace('{p}',100-tx).replace('{k}',par?'RX':t('sc_idle'));
  if(par&&P){const y2=140,parts=[[t('sc_heard'),1,GRN],[t('sc_wait')+' '+S+' s',S,GRN],[t('sc_cap'),2,GRN],[t('sc_dec'),21,YEL],[t('sc_reply'),R,RED]];
-  /* i primi tre passi sono brevi: larghezza fissa leggibile, il resto in proporzione */
+  /* the first three steps are short: fixed readable width, the rest in proportion */
   const fx=[70,80,70],rest=wid-fx.reduce((a,b)=>a+b,0),s2=rest/(21+R);let x2=x0;lab(x0,y2-8,t('sc_qso'));
   parts.forEach(([p,d,c],i)=>{const w=i<3?fx[i]:d*s2;box(x2,y2,w-2,40,c,p,d+' s');x2+=w})
   lab(300,y2+58,t('sc_after'),'middle');

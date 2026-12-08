@@ -1,15 +1,15 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Immagini e video del beacon nella partizione "symbols" (offset relativi alla partizione, che parte a 0x210000):
+ * Beacon images and videos in the "symbols" partition (offsets relative to the partition, which starts at 0x210000):
  *
- *   0x000000  simboli DVB-S2 precalcolati (PLAY, prove)
- *   0x600000  monoscopio STANDARD, flussi elementari PDXES001 (tools/make_es.py)          protetto
- *   0x700000  monoscopio PERSONALIZZATO video, PDXES001, fino a 3 MB                      scrivibile
- *   0xA00000  sfondo STANDARD del PiP, immagine PDXIMG01 320x240 YUYV (tools/make_bg.py)  protetto
- *   0xA40000  immagine PERSONALIZZATA, PDXIMG01 320x240 YUYV                              scrivibile
- *   0xC00000  vettori di prova del codificatore DVB-S2 (S2TEST)
+ *   0x000000  precomputed DVB-S2 symbols (PLAY, tests)
+ *   0x600000  STANDARD test card, PDXES001 elementary streams (tools/make_es.py)          protected
+ *   0x700000  CUSTOM test card video, PDXES001, up to 3 MB                                writable
+ *   0xA00000  STANDARD PiP background, PDXIMG01 320x240 YUYV image (tools/make_bg.py)     protected
+ *   0xA40000  CUSTOM image, PDXIMG01 320x240 YUYV                                         writable
+ *   0xC00000  test vectors of the DVB-S2 encoder (S2TEST)
  *
- * "Protetto": il firmware non ha alcun comando che scriva o cancelli le aree standard; le scritture (pagina web,
- * seriale) sono accettate solo dentro le due aree personalizzate. */
+ * "Protected": the firmware has no command that writes or erases the standard areas; writes (web page,
+ * serial port) are accepted only inside the two custom areas. */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -30,7 +30,7 @@
 
 typedef enum { PDX_MEDIA_ES_STD, PDX_MEDIA_ES_USR, PDX_MEDIA_IMG_STD, PDX_MEDIA_IMG_USR } pdx_media_t;
 
-/* intestazione delle immagini: magic "PDXIMG01", larghezza, altezza, formato (1 = YUYV), byte di dati, CRC-32 dei dati,
+/* header of the images: magic "PDXIMG01", width, height, format (1 = YUYV), data bytes, CRC-32 of the data,
  * label[36] */
 typedef struct {
     char magic[8];
@@ -40,12 +40,12 @@ typedef struct {
     uint8_t rsv[4];
 } pdx_img_header_t;
 
-/* file mappato e verificato (intestazione e dimensioni; per le immagini anche il CRC); NULL se assente o non valido */
+/* file mapped and verified (header and sizes; for images also the CRC); NULL if missing or invalid */
 const uint8_t *pdx_media_map(pdx_media_t m, const char **why);
-/* descrizione breve per la pagina web e la seriale ("assente" se manca) */
+/* short description for the web page and the serial port ("missing" if absent) */
 void pdx_media_describe(pdx_media_t m, char *out, size_t n);
 
-/* scrittura di un'area personalizzata: begin cancella man mano, write accoda, end verifica il contenuto */
+/* writing of a custom area: begin erases as it goes, write appends, end verifies the content */
 const char *pdx_media_write_begin(pdx_media_t m, uint32_t total);
 const char *pdx_media_write(const uint8_t *data, uint32_t len);
 const char *pdx_media_write_end(void);

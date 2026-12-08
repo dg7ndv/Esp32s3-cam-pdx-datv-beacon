@@ -1,11 +1,11 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - Parrot P0: generatore di catture I/Q DVB-S2 sintetiche.
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - Parrot P0: generator of synthetic DVB-S2 I/Q captures.
 
-Crea un TS (ffmpeg: testsrc2 + nominativo, H.264 o H.265, tono AAC, SDT con service_name / service_provider),
-lo codifica in DVB-S2 con tools/dvbs2/encoder.py, lo modula QPSK RRC 0,35 e lo campiona come farebbe il ricevitore
-dell'ESP32-S3 dopo la decimazione: fs = 1 Msps, int8 I/Q interlacciati (.cs8), con scarto di frequenza, errore del
-clock (ppm), ritardo frazionario, rumore bianco a Es/N0 dato e una parte iniziale/finale di solo rumore.
+Creates a TS (ffmpeg: testsrc2 + callsign, H.264 or H.265, AAC tone, SDT with service_name / service_provider),
+encodes it in DVB-S2 with tools/dvbs2/encoder.py, modulates it QPSK RRC 0.35 and samples it as the receiver of the
+ESP32-S3 would after the decimation: fs = 1 Msps, interleaved int8 I/Q (.cs8), with frequency offset, clock
+error (ppm), fractional delay, white noise at a given Es/N0 and an initial/final part of noise only.
 
-Esempio:
+Example:
   python s2_synth.py --call IZ7XYZ --sr 333000 --fec 3/4 --esn0 8 --df 25000 --ppm 12 --seconds 3 -o out/cap.cs8
 """
 import argparse
@@ -26,7 +26,7 @@ NULL_PACKET = bytes([0x47, 0x1F, 0xFF, 0x10]) + bytes(184)
 
 
 def rrc_H(f: np.ndarray, sr: float, beta: float = 0.35) -> np.ndarray:
-    """risposta in frequenza (ampiezza) del filtro a radice di coseno rialzato, 1 in banda."""
+    """frequency response (amplitude) of the root raised cosine filter, 1 in band."""
     a = np.abs(f)
     f1, f2 = (1 - beta) * sr / 2, (1 + beta) * sr / 2
     h = np.zeros_like(a)
@@ -60,7 +60,7 @@ def make_ts(call: str, provider: str, bitrate: float, seconds: float, codec: str
 
 
 def encode_frames(e: "s2.Encoder", ts: bytes, nframes: int):
-    """come Encoder.encode_loop ma per un numero qualsiasi di PLFRAME (TS allungato con pacchetti nulli)."""
+    """like Encoder.encode_loop but for any number of PLFRAMEs (TS extended with null packets)."""
     nb = e.dfl // 8
     need = -(-nframes * nb // 188) + 1
     if len(ts) // 188 < need:
@@ -90,9 +90,9 @@ def modulate(si, sq, sr, fs, ppm, df, esn0_db, tau0, phase0, lead_s, tail_s, rms
     up = np.zeros(n4, np.complex128)
     up[::sps] = sym
     U = np.fft.fft(up)
-    k = np.fft.fftfreq(n4) * n4                                      # indice di bin con segno
+    k = np.fft.fftfreq(n4) * n4                                      # signed bin index
     U *= rrc_H(np.fft.fftfreq(n4, 1 / (sps * sr)), sr)
-    U *= np.exp(-2j * np.pi * k / n4 * sps * tau0)                  # ritardo frazionario (in simboli)
+    U *= np.exp(-2j * np.pi * k / n4 * sps * tau0)                  # fractional delay (in symbols)
     sr_t = sr * (1 + ppm * 1e-6)
     nout = int(round(len(sym) * fs / sr_t))
     Y = np.zeros(nout, np.complex128)
@@ -102,7 +102,7 @@ def modulate(si, sq, sr, fs, ppm, df, esn0_db, tau0, phase0, lead_s, tail_s, rms
     y = np.fft.ifft(Y) * (nout / n4)
     n = np.arange(nout)
     ph = 2 * np.pi * df * n / fs + phase0
-    if pn_deg:                                                       # rumore di fase a passeggiata casuale
+    if pn_deg:                                                       # random-walk phase noise
         ph += np.cumsum(rng.normal(0, np.deg2rad(pn_deg), nout))
     y *= np.exp(1j * ph)
     p = np.mean(np.abs(y) ** 2)
@@ -110,7 +110,7 @@ def modulate(si, sq, sr, fs, ppm, df, esn0_db, tau0, phase0, lead_s, tail_s, rms
     x = np.concatenate((np.zeros(lead, np.complex128), y, np.zeros(tail, np.complex128)))
     sig2 = p * fs / (sr * 10 ** (esn0_db / 10))
     x += np.sqrt(sig2 / 2) * (rng.standard_normal(len(x)) + 1j * rng.standard_normal(len(x)))
-    for t0, dur, db in bursts:                                       # raffiche di disturbo: rumore in più, db sopra il segnale
+    for t0, dur, db in bursts:                                       # disturbance bursts: extra noise, db above the signal
         a, b = lead + int(t0 * fs), lead + int((t0 + dur) * fs)
         b = min(b, len(x))
         if a < b:
@@ -133,26 +133,26 @@ def main():
     p.add_argument("--nopilots", action="store_true")
     p.add_argument("--codec", choices=["h264", "h265"], default="h264")
     p.add_argument("--esn0", type=float, default=10.0, help="Es/N0 in dB")
-    p.add_argument("--df", type=float, default=20000.0, help="scarto di frequenza, Hz")
-    p.add_argument("--ppm", type=float, default=10.0, help="errore del clock dei simboli, ppm")
-    p.add_argument("--tau", type=float, default=0.37, help="ritardo frazionario, simboli")
-    p.add_argument("--pn", type=float, default=0.0, help="rumore di fase, gradi rms per campione (passeggiata)")
-    p.add_argument("--seconds", type=float, default=3.0, help="durata del segnale")
+    p.add_argument("--df", type=float, default=20000.0, help="frequency offset, Hz")
+    p.add_argument("--ppm", type=float, default=10.0, help="symbol clock error, ppm")
+    p.add_argument("--tau", type=float, default=0.37, help="fractional delay, symbols")
+    p.add_argument("--pn", type=float, default=0.0, help="phase noise, degrees rms per sample (random walk)")
+    p.add_argument("--seconds", type=float, default=3.0, help="duration of the signal")
     p.add_argument("--lead", type=float, default=0.3)
     p.add_argument("--tail", type=float, default=0.1)
     p.add_argument("--fs", type=float, default=1e6)
-    p.add_argument("--rms", type=float, default=25.0, help="livello rms in conteggi int8")
+    p.add_argument("--rms", type=float, default=25.0, help="rms level in int8 counts")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--skip", type=float, default=0.0,
-                   help="secondi di segnale scartati all'inizio: la cattura parte a metà di un frame e di un GOP")
-    p.add_argument("--keyint", type=int, default=25, help="distanza tra due immagini chiave, fotogrammi (25 = 1 s)")
+                   help="seconds of signal discarded at the beginning: the capture starts in the middle of a frame and of a GOP")
+    p.add_argument("--keyint", type=int, default=25, help="distance between two key pictures, frames (25 = 1 s)")
     p.add_argument("--burst", action="append", default=[],
                    help="raffica di disturbo t:durata:dB (secondi dall'inizio del segnale; dB sopra il segnale), ripetibile")
     p.add_argument("--audio", help="file audio del TS (es. toni del telecontrollo), ripetuto; senza: tono 800 Hz")
     p.add_argument("--acodec", choices=["aac", "mp2"], default="aac")
     p.add_argument("--abitrate", type=int, default=32, help="kbit/s dell'audio")
     p.add_argument("-o", "--output", required=True)
-    p.add_argument("--keep-ts", help="salva il TS sorgente")
+    p.add_argument("--keep-ts", help="save the source TS")
     a = p.parse_args()
 
     e = s2.Encoder(a.fec, "short" if a.short else "normal", not a.nopilots)
@@ -164,7 +164,7 @@ def main():
                 a.audio, a.acodec, a.abitrate)
         ts = tsp.read_bytes()
     si, sq, ts = encode_frames(e, ts, nframes)
-    skip = int(a.skip * a.sr)                                        # la cattura parte a metà: si scartano i primi simboli
+    skip = int(a.skip * a.sr)                                        # the capture starts in the middle: the first symbols are discarded
     si, sq = si[skip:], sq[skip:]
     bursts = [tuple(float(v) for v in b.split(":")) for b in a.burst]
     rng = np.random.default_rng(a.seed)
@@ -178,8 +178,8 @@ def main():
     out.with_suffix(".json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     if a.keep_ts:
         Path(a.keep_ts).write_bytes(ts)
-    print(f"{out}: {len(q) // 2} campioni a {a.fs / 1e6:g} Msps, {nframes} PLFRAME QPSK {a.fec} "
-          f"{'short' if a.short else 'normal'} pilot {'no' if a.nopilots else 'si'}, SR {a.sr}, Es/N0 {a.esn0} dB, "
+    print(f"{out}: {len(q) // 2} samples at {a.fs / 1e6:g} Msps, {nframes} PLFRAME QPSK {a.fec} "
+          f"{'short' if a.short else 'normal'} pilots {'no' if a.nopilots else 'yes'}, SR {a.sr}, Es/N0 {a.esn0} dB, "
           f"df {a.df:+.0f} Hz, {a.ppm:+g} ppm, TS {bitrate:.0f} bit/s")
 
 

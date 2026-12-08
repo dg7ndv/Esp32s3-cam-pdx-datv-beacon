@@ -1,7 +1,7 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - cattura il TS del multiplexer del firmware in un file .ts.
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - captures the TS of the firmware multiplexer into a .ts file.
 
-Uso: python ts_capture.py COM3 <pacchetti> out/capture.ts [TSDUMP|CAMDUMP|PIPDUMP|IMGDUMP]
-TSDUMP = monoscopio standard (predefinito); CAMDUMP, PIPDUMP, IMGDUMP = modi dal vivo H.264 (camera, PiP, immagine).
+Usage: python ts_capture.py COM3 <packets> out/capture.ts [TSDUMP|CAMDUMP|PIPDUMP|IMGDUMP]
+TSDUMP = standard test card (default); CAMDUMP, PIPDUMP, IMGDUMP = H.264 live modes (camera, PiP, image).
 """
 import sys
 import time
@@ -34,7 +34,7 @@ def main():
                     t_end = 0
     p.close()
     open(path, "wb").write(out)
-    print(f"{path}: {len(out) // 188} pacchetti")
+    print(f"{path}: {len(out) // 188} packets")
 
 
 if __name__ == "__main__":

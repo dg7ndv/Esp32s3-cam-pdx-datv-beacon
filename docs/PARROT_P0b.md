@@ -1,42 +1,42 @@
-# Modo PARROT — fase P0b: materiale per il PiP e scelta della cattura
+# PARROT mode — phase P0b: material for the PiP and choice of the capture
 
-*02/11/2026 — IZ7PDX. Solo PC: nessuna scheda, nessuna trasmissione.*
+*02/11/2026 — IZ7PDX. PC only: no board, no transmission.*
 
-## Cosa aggiunge alla P0
+## What it adds to P0
 
-- **Stato CRC di ogni pacchetto TS** ricevuto (il CRC-8 di ogni pacchetto protegge il precedente; il primo dopo un
-  buco non è verificabile).
-- **Immagine chiave integra** (`video_keyframe`): la prima immagine chiave (H.264 IDR, H.265 IRAP) il cui PES ha
-  **tutti** i pacchetti con CRC buono e contatori di continuità in ordine. Se nella cattura non ce n'è una, niente
-  immagine: il PiP usa la costellazione.
-- **PiP del segnale ricevuto** (`pip_png`, 160x90): fotogramma H.264 se integro (sull'S3 lo decodificherà esp_h264);
-  per l'H.265 l'S3 non ha un decodificatore, quindi costellazione.
-- **Scelta della cattura migliore** (`best_capture`): prima quelle con QRZ letto, poi senza errori CRC, poi con
-  immagine chiave, poi MER più alto.
-- Generatore: `--skip` (cattura che parte a metà frame e a metà GOP), `--keyint` (distanza tra immagini chiave),
-  `--burst t:durata:dB` (raffiche di disturbo che distruggono alcuni frame).
+- **CRC status of every TS packet** received (the CRC-8 of every packet protects the previous one; the first after a
+  gap cannot be verified).
+- **Intact key picture** (`video_keyframe`): the first key picture (H.264 IDR, H.265 IRAP) whose PES has
+  **all** the packets with good CRC and continuity counters in order. If the capture has none, no
+  picture: the PiP uses the constellation.
+- **PiP of the received signal** (`pip_png`, 160x90): H.264 frame if intact (on the S3 esp_h264 will decode it);
+  for H.265 the S3 has no decoder, hence the constellation.
+- **Choice of the best capture** (`best_capture`): first those with the CALL read, then without CRC errors, then with a
+  key picture, then the highest MER.
+- Generator: `--skip` (capture that starts in the middle of a frame and of a GOP), `--keyint` (distance between key pictures),
+  `--burst t:duration:dB` (disturbance bursts that destroy some frames).
 
-## Risultati (7/7)
+## Results (7/7)
 
-| Caso | QRZ | Immagine chiave | PiP | Esito |
+| Case | CALL | Key picture | PiP | Result |
 |---|---|---|---|---|
-| H.264, cattura a metà frame e a metà GOP | IZ7XYZ | H.264, identica all'originale | fotogramma | OK |
-| H.264, GOP di 3 s, cattura di 1,2 s | IZ7XYZ | nessuna (giusto) | costellazione | OK |
-| Caso peggiore: raffiche +6 dB ogni 0,25 s (40% dei frame persi; tutte le SDT colpite) | nessuno (nessun dato falso) | nessuna | costellazione | OK |
-| H.264, 5 raffiche casuali +6 dB (32 pacchetti con CRC errato) | IZ7XYZ | H.264, identica all'originale (scartate quelle rovinate) | fotogramma | OK |
-| H.265, cattura a metà GOP | IZ7XYZ | H.265, identica | costellazione (niente decodificatore sull'S3) | OK |
-| Migliore tra 3 catture (Es/N0 5, 10, 7 dB) | — | — | — | scelta la seconda (10 dB): OK |
-| Due catture: la prima senza QRZ (SDT perse), la seconda pulita | —, IZ7XYZ | — | — | scelta la seconda: OK |
+| H.264, capture in the middle of a frame and of a GOP | IZ7XYZ | H.264, identical to the original | frame | OK |
+| H.264, GOP of 3 s, capture of 1.2 s | IZ7XYZ | none (correct) | constellation | OK |
+| Worst case: +6 dB bursts every 0.25 s (40% of the frames lost; all the SDTs hit) | none (no false data) | none | constellation | OK |
+| H.264, 5 random +6 dB bursts (32 packets with bad CRC) | IZ7XYZ | H.264, identical to the original (the damaged ones discarded) | frame | OK |
+| H.265, capture in the middle of a GOP | IZ7XYZ | H.265, identical | constellation (no decoder on the S3) | OK |
+| Best of 3 captures (Es/N0 5, 10, 7 dB) | — | — | — | the second (10 dB) chosen: OK |
+| Two captures: the first without CALL (SDTs lost), the second clean | —, IZ7XYZ | — | — | the second chosen: OK |
 
-"Identica" = il flusso elementare dell'immagine estratta coincide byte per byte con un'immagine chiave del TS
-trasmesso. Regressione P0: 14/14, TS identico.
+"Identical" = the elementary stream of the extracted picture coincides byte for byte with a key picture of the transmitted
+TS. P0 regression: 14/14, identical TS.
 
-## Conseguenze per il firmware (P2/P3)
+## Consequences for the firmware (P2/P3)
 
-- Ogni cattura è da 2–2,5 s; ne servono **più di una** per ogni ascolto: le SDT arrivano ogni 0,5–2 s a seconda del
-  trasmettitore e un disturbo può colpirle tutte in una sola cattura.
-- L'immagine chiave va cercata con la regola "PES tutto integro"; i CRC dei pacchetti bastano, il BCH non serve.
-- Se il trasmettitore ha un GOP più lungo della cattura, il PiP sarà la costellazione: è il comportamento giusto.
+- Every capture is 2–2.5 s; **more than one** is needed for each listening: the SDTs arrive every 0.5–2 s depending on the
+  transmitter and a disturbance can hit them all in a single capture.
+- The key picture must be searched with the rule "PES entirely intact"; the packet CRCs are enough, the BCH is not needed.
+- If the transmitter has a GOP longer than the capture, the PiP will be the constellation: this is the correct behaviour.
 
-File: `tools/parrot/test_p0b.py` (banco di prova), `s2_rx.py` (`video_keyframe`, `best_capture`, `pip_png`),
+Files: `tools/parrot/test_p0b.py` (test bench), `s2_rx.py` (`video_keyframe`, `best_capture`, `pip_png`),
 `s2_synth.py` (`--skip`, `--keyint`, `--burst`).

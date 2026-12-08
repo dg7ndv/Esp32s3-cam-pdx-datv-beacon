@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: 0BSD
- * Copiato senza modifiche da esp32-sdr-trx (jochenhammes, firmware/src/lo_plan.h), basato su eSpDR (h0m3us3r).
+ * Copied without changes from esp32-sdr-trx (jochenhammes, firmware/src/lo_plan.h), based on eSpDR (h0m3us3r).
  * ESP32-S3 receive-LO planning, nominal 40 MHz crystal.
  * Standalone C/C++: no SDK, FPGA, allocation or floating point required.
  * See docs/LO-EXTENSION.md for the register sequence and measured limits.

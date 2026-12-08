@@ -1,7 +1,7 @@
-"""ESP32-S3_PDX Parrot (IZ7PDX, GPL-3.0) - P1b: cattura decimata dalla scheda (RXSTREAM + RXDUMP) e decodifica.
+"""ESP32-S3_PDX Parrot (IZ7PDX, GPL-3.0) - P1b: decimated capture from the board (RXSTREAM + RXDUMP) and decoding.
 
-Uso: python rx_stream.py COM5 2375 --gain 60 --ms 2000 [--decim 16] [--order 3] [--shift N] [--name prova] [--decode]
-Salva out/<name>.cs8 (int8 I/Q, spettro già dritto) e .json; con --decode passa la cattura a s2_rx.receive().
+Usage: python rx_stream.py COM5 2375 --gain 60 --ms 2000 [--decim 16] [--order 3] [--shift N] [--name test] [--decode]
+Saves out/<name>.cs8 (int8 I/Q, spectrum already upright) and .json; with --decode it passes the capture to s2_rx.receive().
 """
 import argparse
 import json
@@ -29,14 +29,14 @@ def lines_until(p, stop, timeout):
                 print(s, flush=True)
             if stop(s):
                 return out, buf
-    raise SystemExit("tempo scaduto")
+    raise SystemExit("timeout")
 
 
 META = {}
 
 
 def fetch(p, b0, cnt):
-    """RXDUMP [b0 cnt]: blocchi A5 5A | indice u32 | lunghezza u16 | dati | CRC32; restituisce i blocchi buoni."""
+    """RXDUMP [b0 cnt]: blocks A5 5A | index u32 | length u16 | data | CRC32; returns the good blocks."""
     p.baudrate = 115200
     p.timeout = 0.02
     p.reset_input_buffer()
@@ -78,7 +78,7 @@ def fetch(p, b0, cnt):
                 del buf[:i + 12 + ln]
             else:
                 del buf[:i + 2]
-        if b"RXDUMP fine" in buf:
+        if b"RXDUMP end" in buf:
             break
     time.sleep(0.5)
     p.baudrate = 115200
@@ -107,17 +107,17 @@ def main():
     p.reset_input_buffer()
     cmd = f"RXSTREAM {a.mhz} {a.gain} {a.ms} {a.decim} {a.order}" + (f" {a.shift}" if a.shift is not None else "")
     p.write((cmd + "\n").encode())
-    stat, _ = lines_until(p, lambda s: "RXSTREAM fine" in s or "ERR" in s, 30 + a.ms / 1000)
+    stat, _ = lines_until(p, lambda s: "RXSTREAM end" in s or "ERR" in s, 30 + a.ms / 1000)
     if any("ERR" in s for s in stat):
-        raise SystemExit("errore della scheda")
+        raise SystemExit("board error")
     blocks, n, crc = fetch(p, None, None)
     nblk = (n + 4095) // 4096
     for attempt in range(6):
         missing = [b for b in range(nblk) if b not in blocks]
         if not missing:
             break
-        print(f"blocchi da ripetere: {len(missing)}", flush=True)
-        # richieste per intervalli contigui
+        print(f"blocks to repeat: {len(missing)}", flush=True)
+        # requests for contiguous ranges
         runs, s0 = [], missing[0]
         for x, y in zip(missing, missing[1:] + [None]):
             if y != x + 1:
@@ -129,7 +129,7 @@ def main():
     p.close()
     data = b"".join(blocks.get(b, b"") for b in range(nblk))
     ok = len(data) == n and (zlib.crc32(data) & 0xFFFFFFFF) == crc
-    print(f"ricevuti {len(data)}/{n} byte in {nblk} blocchi, CRC totale {'OK' if ok else 'ERRATO'}")
+    print(f"received {len(data)}/{n} bytes in {nblk} blocks, total CRC {'OK' if ok else 'WRONG'}")
     if not ok:
         raise SystemExit(1)
     fs, lo = META["fs"], META["lo"]
@@ -141,7 +141,7 @@ def main():
             "sat_i": int(np.sum(np.abs(i) >= 127)), "sat_q": int(np.sum(np.abs(q) >= 127))}
     (OUT / f"{name}.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
     print(f"I rms {info['rms_i']:.1f} DC {info['dc_i']:+.1f} sat {info['sat_i']} | Q rms {info['rms_q']:.1f} "
-          f"DC {info['dc_q']:+.1f} sat {info['sat_q']}  ({len(i)} campioni a {fs} S/s)")
+          f"DC {info['dc_q']:+.1f} sat {info['sat_q']}  ({len(i)} samples at {fs} S/s)")
     if a.decode:
         sys.path.insert(0, str(HERE))
         import s2_rx

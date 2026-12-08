@@ -1,8 +1,8 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * v1.0.0: modulatore I/Q dell'ESP32-S3 (CW, tono, QPSK RRC, simboli DVB-S2 dalla flash) beacon autonomo con configurazione in NVS e
- * interfaccia web.
- * v1.1.0: symbol rate 125/250/333/500/1000 kS (1000 kS solo monoscopio), QTH locator, livello a cursore (-40..-5 dB),
- * temperatura nel registro a fine segmento.
+ * v1.0.0: I/Q modulator of the ESP32-S3 (CW, tone, QPSK RRC, DVB-S2 symbols from flash) autonomous beacon with configuration in NVS and
+ * web interface.
+ * v1.1.0: symbol rate 125/250/333/500/1000 kS (1000 kS test card only), QTH locator, level slider (-40..-5 dB),
+ * temperature in the log at the end of a segment.
  *
  * Comandi sulla UART0 (porta TTL, 115200; XIAO ESP32S3: USB nativa), uno per riga:
  *   INFO
@@ -95,12 +95,12 @@ int pdx_s2_selftest(void);                  /* s2_test.c */
 #define FW_VERSION "v1.3.0"
 #define TX_MAX_S   300u
 
-#define BOOT_GPIO 0                 /* pulsante BOOT della scheda: premuto = livello basso */
+#define BOOT_GPIO 0                 /* BOOT button of the board: pressed = low level */
 
 static pdx_cfg_t cfg;
 
-/* TX con la radio "pulita": se l'access point è stato acceso dall'avvio, configurazione e comando vengono messi nella RAM
- * RTC (sopravvive al riavvio software), la scheda riparte e il comando viene eseguito prima di accendere il Wi-Fi */
+/* TX with a "clean" radio: if the access point has been on since the start, configuration and command are put into the RTC
+ * RAM (it survives the software reset), the board restarts and the command is executed before the Wi-Fi is switched on */
 #define RTC_PENDING_MAGIC 0x50445831u
 typedef struct {
     uint32_t magic;
@@ -109,12 +109,12 @@ typedef struct {
     uint32_t crc;
 } rtc_pending_t;
 RTC_NOINIT_ATTR static rtc_pending_t rtc_pending;
-/* Parrot P1b: ultima cattura decimata (int8 I/Q) in PSRAM */
-#define RX_BUF_BYTES (3920u * 1024u)                  /* 2,1 s a 1 Msps: il resto della PSRAM serve al ricevitore */
+/* Parrot P1b: last decimated capture (int8 I/Q) in PSRAM */
+#define RX_BUF_BYTES (3920u * 1024u)                  /* 2.1 s at 1 Msps: the rest of the PSRAM is needed by the receiver */
 static uint8_t *rx_buf;
 static uint32_t rx_len, rx_fs, rx_lo;
-static bool rx_board = true;                    /* la cattura in memoria viene dal decimatore della scheda */
-/* Parrot: ultimo QSO ricevuto, conservato in RTC per la risposta dopo il riavvio (radio pulita per la TX) */
+static bool rx_board = true;                    /* the capture in memory comes from the decimator of the board */
+/* Parrot: last QSO received, kept in RTC for the reply after the restart (clean radio for the TX) */
 #define PARROT_MAGIC 0x50415254u
 typedef struct {
     uint32_t magic;
@@ -133,7 +133,7 @@ static bool parrot_valid(void) { return parrot.magic == PARROT_MAGIC && parrot.c
 static char parrot_l1[24], parrot_l2[32], parrot_l3[32], parrot_l4[24], parrot_prov[40];
 static void parrot_texts(void)
 {
-    /* righe corte (16:9, 06/11): a destra della fascia c'è il riquadro del ricevuto */
+    /* short lines (16:9, 06/11): on the right of the strip is the box of the received signal */
     snprintf(parrot_l1, sizeof(parrot_l1), "QSO %s", parrot.call);
     snprintf(parrot_l2, sizeof(parrot_l2), "MER %.1fdB  D%.1f", (double)parrot.mer, (double)parrot.d);
     snprintf(parrot_l3, sizeof(parrot_l3), "RF %.0fdBFS %ukS %s", (double)parrot.rf_dbfs,
@@ -142,12 +142,12 @@ static void parrot_texts(void)
     snprintf(parrot_prov, sizeof(parrot_prov), "QRK %s %.1fdB D%.1f", parrot.call, (double)parrot.mer, (double)parrot.d);
 }
 
-/* ambiente del ricevitore DVB-S2 (s2rx.c) */
+/* environment of the DVB-S2 receiver (s2rx.c) */
 #define RXDEC_TS_MAX 2000u
 static void *rxdec_alloc(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
 static void rxdec_free(void *p) { heap_caps_free(p); }
 static void rxdec_log(const char *s) { printf("RXDEC %s\n", s); fflush(stdout); }
-static uint32_t rxdec_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }static const char *current_line = "";      /* riga del comando in esecuzione, prima della divisione in parole */
+static uint32_t rxdec_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }static const char *current_line = "";      /* line of the command being executed, before it is split into words */
 
 static uint32_t pending_crc(const rtc_pending_t *p)
 {
@@ -175,7 +175,7 @@ static void reboot_and_run(const char *cmd)
     esp_restart();
 }
 
-/* comando in sospeso dopo il riavvio: false se non c'è */
+/* command pending after the restart: false if there is none */
 static bool take_pending(char *cmd, size_t n)
 {
     const bool ok = esp_reset_reason() == ESP_RST_SW && rtc_pending.magic == RTC_PENDING_MAGIC &&
@@ -194,7 +194,7 @@ static bool con_has_byte(void)
     return con_buffered() > 0 || con_rx_pending_hw();
 }
 
-/* dopo uno stop: il carattere che ha fermato la TX (e quanto arriva subito dopo) non deve finire nel comando seguente */
+/* after a stop: the character that stopped the TX (and whatever arrives right after it) must not end up in the next command */
 static void discard_input(void)
 {
     vTaskDelay(pdMS_TO_TICKS(200));
@@ -208,18 +208,18 @@ static IRAM_ATTR bool tx_stop_hw(void)
     return con_rx_pending_hw() || !(REG_READ(GPIO_IN_REG) & BIT(BOOT_GPIO));
 }
 
-/* stop fuori dalla TX (attese, pause): un carattere sulla seriale oppure il pulsante BOOT */
+/* stop outside the TX (waits, pauses): a character on the serial port or the BOOT button */
 static bool stop_requested(void)
 {
     return con_has_byte() || gpio_get_level(BOOT_GPIO) == 0;
 }
 
-/* fine di una TX (o del ciclo): la radio è nello stato del modulatore e l'access point acceso subito dopo non riceve
- * bene (06/11: il telefono vede la rete ma "password errata"). Si riavvia e si riparte in configurazione con la radio
- * pulita, senza partenza automatica. */
+/* end of a TX (or of the cycle): the radio is in the state of the modulator and the access point switched on right after it does not receive
+ * well (06/11: the phone sees the network but "wrong password"). It restarts and starts again in configuration with a clean
+ * radio, without automatic start. */
 static void config_after_tx(void)
 {
-    while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));   /* BOOT rilasciato prima del riavvio */
+    while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));   /* BOOT released before the restart */
     pdx_led_idle();
     reboot_and_run("CONFIGMODE");
 }
@@ -238,19 +238,19 @@ static void run_beacon(void)
     if (mute) reboot_and_run("MUTE");               /* 30/11: Parrot Muto, solo ascolto e risposta */
     if (pdx_web_radio_dirty()) reboot_and_run("BEACON");
     pdx_cfg_lock();
-    const pdx_cfg_t snap = cfg;                    /* il server web non deve cambiare i valori durante il ciclo */
+    const pdx_cfg_t snap = cfg;                    /* the web server must not change the values during the cycle */
     pdx_cfg_unlock();
     pdx_web_set_mode("beacon in TX");
     pdx_web_stop();
-    if (!strcmp(snap.callsign, "NOCALL")) printf("ATTENZIONE nominativo non impostato (NOCALL)\n");
-    printf("BEACON avvio (un tasto o BOOT per fermare)\n");
+    if (!strcmp(snap.callsign, "NOCALL")) printf("WARNING callsign not set (NOCALL)\n");
+    printf("BEACON start (a key or BOOT to stop)\n");
     fflush(stdout);
     con_wait_tx(pdMS_TO_TICKS(100));
     con_flush_input();
     const uint32_t n = pdx_beacon_run(&snap, tx_stop_hw, beacon_pause);
-    while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));   /* attende il rilascio di BOOT */
+    while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));   /* waits for BOOT to be released */
     discard_input();
-    printf("BEACON fermo dopo %u cicli completi: modo configurazione\n", (unsigned)n);
+    printf("BEACON stopped after %u complete cycles: configuration mode\n", (unsigned)n);
     config_after_tx();
 }
 
@@ -263,27 +263,27 @@ static bool parse_mhz(const char *s, uint32_t *khz)
     return *khz >= PDX_RF_FMIN_KHZ && *khz <= PDX_RF_FMAX_KHZ;
 }
 
-/* parte comune di ogni TX: frequenza, ampiezza e durata già lette; restituisce false se i valori non vanno bene */
+/* common part of every TX: frequency, amplitude and duration already read; returns false if the values are not acceptable */
 static bool tx_common(const char *f_arg, int amp, uint32_t secs, uint32_t *fkhz)
 {
-    if (!parse_mhz(f_arg, fkhz)) { printf("ERR frequenza fuori da 2300..2450 MHz\n"); return false; }
+    if (!parse_mhz(f_arg, fkhz)) { printf("ERR frequency outside 2300..2450 MHz\n"); return false; }
     if (amp < 1 || amp > PDX_RF_AMP_MAX) {
-        printf("ERR livello: dB da -40 a 0 (es. -7.6dB) oppure ampiezza 1..%d\n", PDX_RF_AMP_MAX);
+        printf("ERR level: dB from -40 to 0 (e.g. -7.6dB) or amplitude 1..%d\n", PDX_RF_AMP_MAX);
         return false;
     }
-    if (secs < 1 || secs > TX_MAX_S) { printf("ERR secondi 1..%u\n", (unsigned)TX_MAX_S); return false; }
+    if (secs < 1 || secs > TX_MAX_S) { printf("ERR seconds 1..%u\n", (unsigned)TX_MAX_S); return false; }
     if (pdx_web_radio_dirty()) reboot_and_run(current_line);
-    pdx_web_set_mode("prova in TX");
-    pdx_web_stop();                                 /* la radio serve al modulatore */
-    if (!pdx_rf_tune(*fkhz)) { printf("ERR sintonia\n"); return false; }
+    pdx_web_set_mode("test TX");
+    pdx_web_stop();                                 /* the radio is needed by the modulator */
+    if (!pdx_rf_tune(*fkhz)) { printf("ERR tuning\n"); return false; }
     bool inv;
     const uint64_t fin = pdx_cfg_final_khz(&cfg, *fkhz, &inv);
     pdx_rf_set_invert(inv);
     pdx_led_tx(pdx_amp_to_level(amp));
     if (cfg.lo_khz)
-        printf("TRANSVERTER OL %.3f MHz: frequenza finale %.3f MHz%s\n", cfg.lo_khz / 1000.0, fin / 1000.0,
-               inv ? " (spettro invertito dal mixer: compensato)" : "");
-    printf("LIVELLO %.1f dB teorici (ampiezza %d/%d)\n", pdx_amp_to_level(amp), amp, PDX_RF_AMP_MAX);
+        printf("TRANSVERTER LO %.3f MHz: final frequency %.3f MHz%s\n", cfg.lo_khz / 1000.0, fin / 1000.0,
+               inv ? " (spectrum inverted by the mixer: compensated)" : "");
+    printf("LEVEL %.1f dB theoretical (amplitude %d/%d)\n", pdx_amp_to_level(amp), amp, PDX_RF_AMP_MAX);
     return true;
 }
 
@@ -306,14 +306,14 @@ static void tx_end_note(uint32_t ms, bool stats)
     discard_input();
     if (stats) {
         const pdx_rf_stats_t *st = pdx_rf_last_stats();
-        printf("STAT fs %u Hz periodo %u cicli, campioni %u, ritardo max %u cicli, in ritardo %u\n", (unsigned)st->fs_hz,
+        printf("STAT fs %u Hz period %u cycles, samples %u, max delay %u cycles, late %u\n", (unsigned)st->fs_hz,
                (unsigned)st->period, (unsigned)st->samples, (unsigned)st->lag_max, (unsigned)st->late);
     }
-    printf("TX OFF dopo %u ms\n", (unsigned)ms);
+    printf("TX OFF after %u ms\n", (unsigned)ms);
     config_after_tx();
 }
 
-/* parametri del TS dal vivo dalla configurazione (sfondo PiP e sovrimpressione come nel beacon) */
+/* parameters of the live TS from the configuration (PiP background and overlay as in the beacon) */
 static void live_cfg_from(pdx_live_cfg_t *lc, pdx_live_video_t v, uint32_t freq_khz, int amp, const char *fec)
 {
     pdx_cam_set_flip(cfg.cam_flip & PDX_CAMFLIP_H, cfg.cam_flip & PDX_CAMFLIP_V);
@@ -327,12 +327,12 @@ static void live_cfg_from(pdx_live_cfg_t *lc, pdx_live_video_t v, uint32_t freq_
     else lc->bg = cfg.pip_bg && usr_img ? usr_img : pdx_media_map(PDX_MEDIA_IMG_STD, NULL);
 }
 
-/* MEDIAW VIDEO|IMAGE <byte> <crc32>: il PC (tools/upload_media.py) manda blocchi binari da 2048 byte e aspetta "ACK <n>"
- * dopo ciascuno; il firmware scrive solo nelle aree personalizzate e alla fine verifica CRC e contenuto */
+/* MEDIAW VIDEO|IMAGE <bytes> <crc32>: the PC (tools/upload_media.py) sends binary blocks of 2048 bytes and waits for "ACK <n>"
+ * after each one; the firmware writes only into the custom areas and at the end verifies CRC and content */
 static void media_upload(int argc, char **argv)
 {
     if (argc != 4 || (strcasecmp(argv[1], "VIDEO") && strcasecmp(argv[1], "IMAGE"))) {
-        printf("ERR MEDIAW VIDEO|IMAGE <byte> <crc32 esadecimale>\n");
+        printf("ERR MEDIAW VIDEO|IMAGE <bytes> <crc32 hexadecimal>\n");
         return;
     }
     const pdx_media_t m = !strcasecmp(argv[1], "VIDEO") ? PDX_MEDIA_ES_USR : PDX_MEDIA_IMG_USR;
@@ -357,20 +357,20 @@ static void media_upload(int argc, char **argv)
         pos += want;
         if (!e) { printf("ACK %u\n", (unsigned)pos); fflush(stdout); }
     }
-    if (!e && crc != crc_want) e = "CRC del file diverso";
+    if (!e && crc != crc_want) e = "file CRC differs";
     const char *e2 = pdx_media_write_end();
     if (!e) e = e2;
     if (e) {
-        pdx_media_erase_user(m);                     /* un file a metà non deve restare in flash */
+        pdx_media_erase_user(m);                     /* a half file must not remain in flash */
         printf("ERR %s\n", e);
         return;
     }
     char d[96];
     pdx_media_describe(m, d, sizeof(d));
-    printf("OK caricato: %s\n", d);
+    printf("OK loaded: %s\n", d);
 }
 
-/* ------------------------------------------------------------ Parrot: ascolto, QSO, pause del ciclo */
+/* ------------------------------------------------------------ Parrot: listening, QSO, cycle pauses */
 
 static uint8_t *parrot_ts, *parrot_ok;          /* pacchetti TS ricostruiti e loro CRC */
 static int16_t *parrot_cst;                     /* simboli per la costellazione del riquadro */
@@ -390,7 +390,7 @@ static bool parrot_bufs(void)
     return rx_buf && parrot_ts && parrot_ok;
 }
 
-/* potenza media della cattura (int8 I/Q, senza la continua): 0 dBFS = I e Q fissi a 127 */
+/* average power of the capture (int8 I/Q, without the DC): 0 dBFS = I and Q fixed at 127 */
 static float capture_dbfs(const int8_t *iq, uint32_t n)
 {
     if (!n) return -99.0f;
@@ -434,26 +434,26 @@ static void parrot_store(const s2rx_report_t *rep, float rf_dbfs)
     parrot_texts();
     printf("PARROT QSO %u: %s | %s | %s | %s | SDT \"%s\"\n", (unsigned)n, parrot_l1, parrot_l2, parrot_l3, parrot_l4,
            parrot_prov);
-    /* riquadro per la risposta: immagine H.264 ricevuta, altrimenti la costellazione */
+    /* box for the reply: received H.264 image, otherwise the constellation */
     const int64_t t0 = esp_timer_get_time();
     char info[32];
     const uint32_t np = rep->ts_packets < RXDEC_TS_MAX ? rep->ts_packets : RXDEC_TS_MAX;
     if (pdx_pip_from_ts(parrot_ts, parrot_ok, np, info, sizeof(info))) {
-        printf("PARROT riquadro: immagine ricevuta %s (%u ms)\n", info, (unsigned)((esp_timer_get_time() - t0) / 1000));
+        printf("PARROT box: received image %s (%u ms)\n", info, (unsigned)((esp_timer_get_time() - t0) / 1000));
     } else if (rep->cst_n) {
         char l[28];
-        snprintf(l, sizeof(l), "H.265 QPSK");   /* etichetta corta: sta sotto il riquadro da 84 px */
+        snprintf(l, sizeof(l), "H.265 QPSK");   /* short label: it fits under the 84 px box */
         pdx_pip_from_const(parrot_cst, rep->cst_n, !strcmp(info, "H.265") ? l : "RX QPSK");
-        printf("PARROT riquadro: costellazione (%s, %u simboli)\n", info, (unsigned)rep->cst_n);
+        printf("PARROT box: constellation (%s, %u symbols)\n", info, (unsigned)rep->cst_n);
     } else {
         pdx_pip_clear();
-        printf("PARROT riquadro: nessuno (%s)\n", info);
+        printf("PARROT box: none (%s)\n", info);
     }
     tele_analyse(rep->ts_packets);
     tele_decide(rep->call, rep->provider, &tele_last, tele_qsy_window);
 }
 
-/* ultimo QSO per la pagina web (JSON, "null" se nessuno) */
+/* last QSO for the web page (JSON, "null" if none) */
 const char *pdx_parrot_json(void)
 {
     static char s[160];
@@ -474,14 +474,14 @@ const char *pdx_parrot_json(void)
 #define PARROT_NARROW_OFS 80000u  /* LO sopra un segnale stretto (come ESP32-ATV, CHANGELOG 0.18) */
 static void parrot_on_call(const char *call)
 {
-    printf("PARROT nominativo %s acquisito: LED verde veloce fino alla risposta\n", call);
+    printf("PARROT callsign %s acquired: fast green LED until the reply\n", call);
     fflush(stdout);
     pdx_led_qso();
 }
 
 static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
 {
-    if (!parrot_bufs()) { printf("ERR memoria\n"); return -1; }
+    if (!parrot_bufs()) { printf("ERR memory\n"); return -1; }
     s2rx_env_t env = {rxdec_alloc, rxdec_free, rxdec_log, rxdec_ms, parrot_on_call, parrot_cst, PARROT_CST_MAX};
     s2rx_report_t rep;
     pdx_web_mark_radio_dirty();
@@ -496,7 +496,7 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
     con_flush_input();
     const int64_t t_end = esp_timer_get_time() + (int64_t)listen_s * 1000000;
     uint32_t looks = 0, fails = 0;
-    float best_pk = 0, best_fc = 0, best_w = 0;              /* diagnosi (06/11): occhiata migliore sotto la soglia */
+    float best_pk = 0, best_fc = 0, best_w = 0;              /* diagnosis (06/11): best peek below the threshold */
     int64_t t_diag = esp_timer_get_time() + 5000000;
     const int64_t t_warm = esp_timer_get_time() + 1500000;
     pdx_rx_stream_stats_t st;
@@ -505,9 +505,9 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
      * nulla (l'ADC non satura): si alza lo shift finché la saturazione sparisce, si riabbassa con segnali deboli */
     unsigned shift = 8;
     while (esp_timer_get_time() < t_end) {
-        if (stop_requested()) { printf("PARROT ascolto fermato\n"); return -1; }
+        if (stop_requested()) { printf("PARROT listening stopped\n"); return -1; }
         if (esp_timer_get_time() > t_diag) {
-            printf("PARROT ascolto: %u occhiate (%u errori RX), picco max %.1f dB a %+.1f kHz largo %.0f kHz\n",
+            printf("PARROT listening: %u peeks (%u RX errors), max peak %.1f dB at %+.1f kHz width %.0f kHz\n",
                    (unsigned)looks, (unsigned)fails, (double)best_pk, (double)best_fc / 1000.0, (double)best_w / 1000.0);
             fflush(stdout);
             best_pk = 0;
@@ -535,14 +535,14 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
             vTaskDelay(pdMS_TO_TICKS(150));
             continue;
         }
-        {   /* seconda occhiata di conferma (06/11): un disturbo a +110 kHz largo 104 kHz faceva perdere attesa e cattura */
+        {   /* second confirmation peek (06/11): a disturbance at +110 kHz, 104 kHz wide, made the wait and capture be lost */
             float fc2 = 0, w2 = 0, pk2 = 0;
             const bool ok2 = !pdx_rx_start(lo_look, PDX_RX_GAIN_DEF) &&
                              !pdx_rx_stream((int8_t *)rx_buf, 60000u, 16, 3, shift, &st) &&
                              s2rx_detect((const int8_t *)rx_buf, st.samples_out, 1e6f, &env, 6.0f, &fc2, &w2, &pk2) &&
                              fabsf(fc2 - fc) < 30e3f && w2 > 0.7f * w && w2 < 1.4f * w;
             if (!ok2) {
-                printf("PARROT scartato: %+.1f kHz largo %.0f kHz %.1f dB non confermato (%+.1f kHz %.0f kHz %.1f dB)\n",
+                printf("PARROT discarded: %+.1f kHz width %.0f kHz %.1f dB not confirmed (%+.1f kHz %.0f kHz %.1f dB)\n",
                        (double)fc / 1000.0, (double)w / 1000.0, (double)pk,
                        (double)fc2 / 1000.0, (double)w2 / 1000.0, (double)pk2);
                 fflush(stdout);
@@ -571,9 +571,9 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
             pdx_led_qso();                  /* verde veloce fino alla risposta (già acceso da on_call a metà decodifica) */
             return 1;
         }
-        printf("PARROT nessun nominativo letto: si riprova finché c'è tempo\n");
+        printf("PARROT no callsign read: retrying while there is time\n");
     }
-    printf("PARROT fine dell'ascolto: nessun QSO (%u occhiate)\n", (unsigned)looks);
+    printf("PARROT end of listening: no QSO (%u peeks)\n", (unsigned)looks);
     return 0;
 }
 
@@ -603,10 +603,10 @@ static bool beacon_pause(const pdx_cfg_t *c, uint32_t s)
         }
         return true;
     }
-    /* la ricezione parte da una radio pulita: dopo la TX la PHY è nello stato del modulatore (come per l'access point) */
+    /* reception starts from a clean radio: after the TX the PHY is in the modulator state (as for the access point) */
     char cmd[40];
     snprintf(cmd, sizeof(cmd), "PARROTPAUSE %u", (unsigned)s);
-    reboot_and_run(cmd);                                     /* non ritorna */
+    reboot_and_run(cmd);                                     /* does not return */
     return false;
 }
 
@@ -628,7 +628,7 @@ static void parrot_pause_run(uint32_t s, bool qsy)
     if (r < 0) {                                             /* fermato con BOOT o dalla seriale */
         while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));
         discard_input();
-        printf("BEACON fermo nella pausa: modo configurazione\n");
+        printf("BEACON stopped in the pause: configuration mode\n");
         reboot_and_run("CONFIGMODE");
     }
     char cmd[40];
@@ -727,11 +727,11 @@ static void tele_next(int nx)
 }
 
 static void handle_cmd(char *line);
-/* semaforo: un comando che ha acceso la ricezione (LED verde) torna in attesa (giallo) quando finisce */
+/* traffic light: a command that switched reception on (green LED) goes back to idle (yellow) when it ends */
 static void handle(char *line)
 {
     pdx_rx_led_used = false;
-    pdx_led_activity();                                       /* verde veloce: comando dalla seriale */
+    pdx_led_activity();                                       /* fast green: command from the serial port */
     handle_cmd(line);
     if (pdx_rx_led_used) { pdx_rx_led_used = false; pdx_led_idle(); }
 }
@@ -1049,9 +1049,9 @@ static void handle_cmd(char *line)
     if (!strcasecmp(argv[0], "INFO")) {
         esp_chip_info_t ci;
         esp_chip_info(&ci);
-        printf("OK %s ESP32-S3 rev %d, LO %.3f Hz, limiti %u..%u kHz\n", FW_VERSION, ci.revision, pdx_rf_lo_hz(),
+        printf("OK %s ESP32-S3 rev %d, LO %.3f Hz, limits %u..%u kHz\n", FW_VERSION, ci.revision, pdx_rf_lo_hz(),
                (unsigned)PDX_RF_FMIN_KHZ, (unsigned)PDX_RF_FMAX_KHZ);
-        /* frequenza reale della CPU: cicli contati in 200 ms del timer di sistema */
+        /* real CPU frequency: cycles counted in 200 ms of the system timer */
         const int64_t t0 = esp_timer_get_time();
         const uint32_t c0 = esp_cpu_get_cycle_count();
         while (esp_timer_get_time() - t0 < 200000) {}
@@ -1066,16 +1066,16 @@ static void handle_cmd(char *line)
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >> 10));
 
     } else if (!strcasecmp(argv[0], "CW")) {                 /* CW <MHz> <amp> <s> */
-        if (argc != 4) { printf("ERR argomenti\n"); return; }
+        if (argc != 4) { printf("ERR arguments\n"); return; }
         const int amp = pdx_parse_amp(argv[2]);
         const uint32_t secs = (uint32_t)atoi(argv[3]);
         if (!tx_common(argv[1], amp, secs, &fkhz)) return;
-        printf("TX ON CW %.3f MHz (LO %.3f Hz) amp %d per %u s\n", fkhz / 1000.0, pdx_rf_lo_hz(), amp, (unsigned)secs);
+        printf("TX ON CW %.3f MHz (LO %.3f Hz) amp %d for %u s\n", fkhz / 1000.0, pdx_rf_lo_hz(), amp, (unsigned)secs);
         tx_start_note();
         tx_end_note(pdx_rf_tx_cw(amp, secs * 1000u, tx_stop_hw), false);
 
     } else if (!strcasecmp(argv[0], "TONE")) {               /* TONE <MHz> <off_kHz> <amp> <s> [fs_kHz [mode]] */
-        if (argc < 5 || argc > 7) { printf("ERR argomenti\n"); return; }
+        if (argc < 5 || argc > 7) { printf("ERR arguments\n"); return; }
         const int32_t off_hz = (int32_t)(atof(argv[2]) * 1000.0);
         const int amp = pdx_parse_amp(argv[3]);
         const uint32_t secs = (uint32_t)atoi(argv[4]);
@@ -1083,15 +1083,15 @@ static void handle_cmd(char *line)
         const uint32_t mode = argc == 7 ? (uint32_t)atoi(argv[6]) & 3u : 0u;
         if (fs_hz != 1000000u && fs_hz != 2000000u && fs_hz != 4000000u) { printf("ERR fs 1000/2000/4000 kHz\n"); return; }
         const int32_t off_max = (int32_t)fs_hz / 2 - 50000;
-        if (off_hz < -off_max || off_hz > off_max) { printf("ERR offset oltre fs/2\n"); return; }
+        if (off_hz < -off_max || off_hz > off_max) { printf("ERR offset beyond fs/2\n"); return; }
         if (!tx_common(argv[1], amp, secs, &fkhz)) return;
-        printf("TX ON TONE %.3f MHz (LO %.3f Hz) offset %+ld Hz amp %d fs %u kHz mode %u per %u s\n", fkhz / 1000.0,
+        printf("TX ON TONE %.3f MHz (LO %.3f Hz) offset %+ld Hz amp %d fs %u kHz mode %u for %u s\n", fkhz / 1000.0,
                pdx_rf_lo_hz(), (long)off_hz, amp, (unsigned)(fs_hz / 1000u), (unsigned)mode, (unsigned)secs);
         tx_start_note();
         tx_end_note(pdx_rf_tx_tone(amp, off_hz, fs_hz, secs * 1000u, mode, tx_stop_hw), true);
 
     } else if (!strcasecmp(argv[0], "QPSK")) {               /* QPSK <MHz> <SR_kS> <amp> <s> [dcI dcQ] */
-        if (argc != 5 && argc != 7) { printf("ERR argomenti\n"); return; }
+        if (argc != 5 && argc != 7) { printf("ERR arguments\n"); return; }
         const uint32_t sr = (uint32_t)(atof(argv[2]) * 1000.0 + 0.5);
         const int amp = pdx_parse_amp(argv[3]);
         const uint32_t secs = (uint32_t)atoi(argv[4]);
@@ -1103,18 +1103,18 @@ static void handle_cmd(char *line)
         if (dci < -100 || dci > 100 || dcq < -100 || dcq > 100) { printf("ERR dc -100..100\n"); return; }
         if (!tx_common(argv[1], amp, secs, &fkhz)) return;
         const uint32_t sps = pdx_rf_qpsk_sps(sr);
-        printf("TX ON QPSK %.3f MHz (LO %.3f Hz) SR %u S/s, %u campioni/simbolo (fs %u Hz), RRC 0.35, amp %d dc %d/%d per %u s\n",
+        printf("TX ON QPSK %.3f MHz (LO %.3f Hz) SR %u S/s, %u samples/symbol (fs %u Hz), RRC 0.35, amp %d dc %d/%d for %u s\n",
                fkhz / 1000.0, pdx_rf_lo_hz(), (unsigned)sr, (unsigned)sps, (unsigned)(sr * sps), amp, dci, dcq, (unsigned)secs);
         tx_start_note();
         tx_end_note(pdx_rf_tx_qpsk(amp, sr, dci, dcq, secs * 1000u, tx_stop_hw), true);
 
     } else if (!strcasecmp(argv[0], "SYMINFO") || !strcasecmp(argv[0], "PLAY")) {   /* PLAY <MHz> <amp> <s> [dcI dcQ] */
         const bool play = !strcasecmp(argv[0], "PLAY");
-        if (play && argc != 4 && argc != 6) { printf("ERR argomenti\n"); return; }
+        if (play && argc != 4 && argc != 6) { printf("ERR arguments\n"); return; }
         pdx_sym_header_t h;
         const char *why = "";
-        if (!pdx_sym_open(&h, &why)) { printf("ERR simboli: %s\n", why); return; }
-        printf("OK simboli \"%s\": SR %u S/s, %u simboli = %.2f s di loop\n", h.label, (unsigned)h.sr, (unsigned)h.nsym,
+        if (!pdx_sym_open(&h, &why)) { printf("ERR symbols: %s\n", why); return; }
+        printf("OK symbols \"%s\": SR %u S/s, %u symbols = %.2f s of loop\n", h.label, (unsigned)h.sr, (unsigned)h.nsym,
                (double)h.nsym / h.sr);
         if (!play) return;
         const int amp = pdx_parse_amp(argv[2]);
@@ -1122,41 +1122,41 @@ static void handle_cmd(char *line)
         const int dci = argc == 6 ? atoi(argv[4]) : 0, dcq = argc == 6 ? atoi(argv[5]) : 0;
         if (dci < -100 || dci > 100 || dcq < -100 || dcq > 100) { printf("ERR dc -100..100\n"); return; }
         if (!tx_common(argv[1], amp, secs, &fkhz)) return;
-        printf("TX ON PLAY %.3f MHz (LO %.3f Hz) SR %u S/s, %u campioni/simbolo, RRC 0.35, amp %d dc %d/%d per %u s\n",
+        printf("TX ON PLAY %.3f MHz (LO %.3f Hz) SR %u S/s, %u samples/symbol, RRC 0.35, amp %d dc %d/%d for %u s\n",
                fkhz / 1000.0, pdx_rf_lo_hz(), (unsigned)h.sr, (unsigned)pdx_rf_qpsk_sps(h.sr), amp, dci, dcq, (unsigned)secs);
         tx_start_note();
         const uint32_t rx0 = pdx_rf_rx_frames();
         const uint32_t ms = pdx_sym_play(amp, dci, dcq, secs * 1000u, tx_stop_hw);
-        vTaskDelay(pdMS_TO_TICKS(100));                /* il task Wi-Fi (core 0) recupera le trame arrivate durante la TX */
-        printf("STAT buffer simboli vuoto %u volte, trame Wi-Fi ricevute durante la TX %u\n",
+        vTaskDelay(pdMS_TO_TICKS(100));                /* the Wi-Fi task (core 0) recovers the frames that arrived during the TX */
+        printf("STAT symbol buffer empty %u times, Wi-Fi frames received during the TX %u\n",
                (unsigned)pdx_rf_last_stats()->underruns, (unsigned)(pdx_rf_rx_frames() - rx0));
         tx_end_note(ms, true);
 
-    } else if (!strcasecmp(argv[0], "MEDIA")) {               /* immagini e video in flash */
-        static const char *const names[] = {"monoscopio standard   ", "video personalizzato  ", "sfondo PiP standard   ",
-                                            "immagine personalizzata"};
+    } else if (!strcasecmp(argv[0], "MEDIA")) {               /* images and videos in flash */
+        static const char *const names[] = {"standard test card   ", "custom video         ", "standard PiP background",
+                                            "custom image           "};
         for (int m = 0; m < 4; m++) {
             char d[96];
             pdx_media_describe((pdx_media_t)m, d, sizeof(d));
             printf("MEDIA %s %s\n", names[m], d);
         }
 
-    } else if (!strcasecmp(argv[0], "MEDIAERASE")) {          /* MEDIAERASE VIDEO|IMAGE: solo le aree personalizzate */
+    } else if (!strcasecmp(argv[0], "MEDIAERASE")) {          /* MEDIAERASE VIDEO|IMAGE: custom areas only */
         const pdx_media_t m = argc == 2 && !strcasecmp(argv[1], "VIDEO") ? PDX_MEDIA_ES_USR
                             : argc == 2 && !strcasecmp(argv[1], "IMAGE") ? PDX_MEDIA_IMG_USR : PDX_MEDIA_ES_STD;
-        const char *e = m == PDX_MEDIA_ES_STD ? "MEDIAERASE VIDEO|IMAGE (il monoscopio standard non si cancella)"
+        const char *e = m == PDX_MEDIA_ES_STD ? "MEDIAERASE VIDEO|IMAGE (the standard test card cannot be erased)"
                                               : pdx_media_erase_user(m);
-        printf(e ? "ERR %s\n" : "OK cancellato%s\n", e ? e : "");
+        printf(e ? "ERR %s\n" : "OK erased%s\n", e ? e : "");
 
-    } else if (!strcasecmp(argv[0], "MEDIAW")) {              /* MEDIAW VIDEO|IMAGE <byte> <crc32>: caricamento binario */
+    } else if (!strcasecmp(argv[0], "MEDIAW")) {              /* MEDIAW VIDEO|IMAGE <bytes> <crc32>: binary upload */
         media_upload(argc, argv);
 
-    } else if (!strcasecmp(argv[0], "TSDUMP")) {              /* TSDUMP <pacchetti>: TS del monoscopio standard */
-        if (argc != 2) { printf("ERR TSDUMP <pacchetti>\n"); return; }
+    } else if (!strcasecmp(argv[0], "TSDUMP")) {              /* TSDUMP <packets>: TS of the standard test card */
+        if (argc != 2) { printf("ERR TSDUMP <packets>\n"); return; }
         const uint32_t n = (uint32_t)atoi(argv[1]);
         const char *why;
         const uint8_t *es = pdx_media_map(PDX_MEDIA_ES_STD, &why);
-        if (!es) { printf("ERR monoscopio standard: %s\n", why); return; }
+        if (!es) { printf("ERR standard test card: %s\n", why); return; }
         pdx_s2_t s2;
         if (pdx_s2_init(&s2, "3/4", false, true)) { printf("ERR s2\n"); return; }
         const double rate = pdx_s2_ts_bitrate(&s2, pdx_cfg_sr(&cfg));
@@ -1164,7 +1164,7 @@ static void handle_cmd(char *line)
         static pdx_mux_t mux;
         const char *e = pdx_mux_init(&mux, es, rate, cfg.callsign, "IZ7PDX BEACON", false);
         if (e) { printf("ERR %s\n", e); return; }
-        printf("TSDUMP %u pacchetti a %.0f bit/s\n", (unsigned)n, rate);
+        printf("TSDUMP %u packets at %.0f bit/s\n", (unsigned)n, rate);
         uint8_t pk[188];
         for (uint32_t i = 0; i < n; i++) {
             pdx_mux_next(&mux, pk);
@@ -1172,21 +1172,21 @@ static void handle_cmd(char *line)
             for (int k = 0; k < 188; k++) printf("%02x", pk[k]);
             printf("\n");
         }
-        printf("TSDUMP fine: video %u audio %u nulli %u, PES in ritardo %u\n", (unsigned)mux.stats_video,
+        printf("TSDUMP end: video %u audio %u null %u, late PES %u\n", (unsigned)mux.stats_video,
                (unsigned)mux.stats_audio, (unsigned)mux.stats_null, (unsigned)mux.late);
 
     } else if (!strcasecmp(argv[0], "CAMDUMP") || !strcasecmp(argv[0], "PIPDUMP") || !strcasecmp(argv[0], "IMGDUMP")) {
-        /* <modo>DUMP <pacchetti>: TS di un modo dal vivo con la configurazione attuale, senza RF */
-        if (argc != 2) { printf("ERR %s <pacchetti>\n", argv[0]); return; }
+        /* <mode>DUMP <packets>: TS of a live mode with the current configuration, without RF */
+        if (argc != 2) { printf("ERR %s <packets>\n", argv[0]); return; }
         pdx_live_cfg_t lc;
         const pdx_live_video_t v = toupper((unsigned char)argv[0][0]) == 'C' ? PDX_LV_CAM
                                  : toupper((unsigned char)argv[0][0]) == 'P' ? PDX_LV_PIP : PDX_LV_IMG;
         live_cfg_from(&lc, v, cfg.freq_khz, cfg.amp, cfg.fec);
-        printf("%s %u pacchetti\n", argv[0], (unsigned)atoi(argv[1]));
+        printf("%s %u packets\n", argv[0], (unsigned)atoi(argv[1]));
         const char *e = pdx_live_dump(&lc, (uint32_t)atoi(argv[1]));
         if (e) printf("ERR %s\n", e);
 
-    } else if (!strcasecmp(argv[0], "ESPLAY")) {              /* ESPLAY <MHz> <amp> <s> [fec] [short] [nopilots] [modo] */
+    } else if (!strcasecmp(argv[0], "ESPLAY")) {              /* ESPLAY <MHz> <amp> <s> [fec] [short] [nopilots] [mode] */
         if (argc < 4) { printf("ERR ESPLAY <MHz> <amp> <s> [fec] [short] [nopilots] [cam|pip|img|live|user]\n"); return; }
         pdx_live_cfg_t lc;
         live_cfg_from(&lc, PDX_LV_ES, 0, pdx_parse_amp(argv[2]), "3/4");
@@ -1211,8 +1211,8 @@ static void handle_cmd(char *line)
         if (!tx_common(argv[1], lc.amp, secs, &fkhz)) return;
         lc.freq_khz = pdx_cfg_final_khz(&cfg, fkhz, NULL);
         lc.provider = pdx_cfg_provider(&cfg, fkhz);
-        printf("TX ON ESPLAY %.3f MHz SR %u FEC %s %s %s, amp %d per %u s, video: %s\n", fkhz / 1000.0, (unsigned)lc.sr,
-               lc.fec, lc.shortf ? "corti" : "normali", lc.pilots ? "pilot" : "senza pilot", lc.amp, (unsigned)secs,
+        printf("TX ON ESPLAY %.3f MHz SR %u FEC %s %s %s, amp %d for %u s, video: %s\n", fkhz / 1000.0, (unsigned)lc.sr,
+               lc.fec, lc.shortf ? "short" : "normal", lc.pilots ? "pilots" : "no pilots", lc.amp, (unsigned)secs,
                pdx_live_video_name(lc.video));
         tx_start_note();
         const char *why = NULL;
@@ -1227,14 +1227,14 @@ static void handle_cmd(char *line)
         if (why) printf("ERR %s\n", why);
         tx_end_note(ms, true);
 
-    } else if (!strcasecmp(argv[0], "RXCAP")) {               /* RXCAP <MHz> [guadagno 0..127]: Parrot P1a, cattura grezza */
-        if (argc < 2) { printf("ERR RXCAP <MHz LO> [guadagno 0..127]\n"); return; }
+    } else if (!strcasecmp(argv[0], "RXCAP")) {               /* RXCAP <MHz> [gain 0..127]: Parrot P1a, raw capture */
+        if (argc < 2) { printf("ERR RXCAP <MHz LO> [gain 0..127]\n"); return; }
         const double mhz = atof(argv[1]);
         const unsigned gain = argc >= 3 ? (unsigned)atoi(argv[2]) : PDX_RX_GAIN_DEF;
-        if (mhz < 2210.0 || mhz > 2790.0 || gain > 127) { printf("ERR LO 2210..2790 MHz, guadagno 0..127\n"); return; }
-        pdx_web_set_mode("ricezione");
+        if (mhz < 2210.0 || mhz > 2790.0 || gain > 127) { printf("ERR LO 2210..2790 MHz, gain 0..127\n"); return; }
+        pdx_web_set_mode("reception");
         pdx_web_stop();
-        pdx_web_mark_radio_dirty();                           /* la prossima TX riparte da un riavvio */
+        pdx_web_mark_radio_dirty();                           /* the next TX starts from a restart */
         const int64_t t0 = esp_timer_get_time();
         const char *e = pdx_rx_start((uint32_t)(mhz * 1e6 + 0.5), gain);
         if (e) { printf("ERR RX %s\n", e); return; }
@@ -1243,7 +1243,7 @@ static void handle_cmd(char *line)
         const uint32_t w = pdx_rx_capture(PDX_RX_PAIRS, &d);
         unsigned rf, bb;
         pdx_rx_gains(&rf, &bb);
-        printf("RXCAP LO %u Hz fs %u guadagno %u (rf %u bb %u) sintonia %u ms, coppie scritte %u/%u\n",
+        printf("RXCAP LO %u Hz fs %u gain %u (rf %u bb %u) tuning %u ms, pairs written %u/%u\n",
                (unsigned)pdx_rx_lo_hz(), (unsigned)PDX_RX_FS_HZ, gain, rf, bb, (unsigned)t_tune, (unsigned)w,
                (unsigned)PDX_RX_PAIRS);
         for (uint32_t i = 0; i < PDX_RX_PAIRS; i += 64) {
@@ -1251,7 +1251,7 @@ static void handle_cmd(char *line)
             for (uint32_t k = 0; k < 64; k++) printf("%08" PRIx32, d[i + k]);
             printf("\n");
         }
-        printf("RXCAP fine (la prossima TX riavvia la scheda per riportare la radio allo stato del modulatore)\n");
+        printf("RXCAP end (the next TX restarts the board to bring the radio back to the modulator state)\n");
 
     } else if (!strcasecmp(argv[0], "RXSTREAM")) {           /* RXSTREAM <MHz> <guadagno> <ms> [decim 8|16|32] [ordine 2|3] [shift] */
         if (argc < 4) { printf("ERR RXSTREAM <MHz> <guadagno> <ms> [decim 8|16|32] [ordine 2|3] [shift]\n"); return; }
@@ -1263,14 +1263,14 @@ static void handle_cmd(char *line)
         const uint32_t fs = PDX_RX_FS_HZ / (decim ? decim : 16);
         const uint32_t n = (uint32_t)((uint64_t)ms * fs / 1000u);
         if (!rx_buf) rx_buf = heap_caps_malloc(RX_BUF_BYTES, MALLOC_CAP_SPIRAM);
-        if (!rx_buf) { printf("ERR memoria PSRAM\n"); return; }
-        if (!n || 2u * n + 8192u > RX_BUF_BYTES) { printf("ERR durata: al massimo %u ms a %u S/s\n", (unsigned)(RX_BUF_BYTES / 2u * 1000u / fs), (unsigned)fs); return; }
-        pdx_web_set_mode("ricezione");
+        if (!rx_buf) { printf("ERR PSRAM memory\n"); return; }
+        if (!n || 2u * n + 8192u > RX_BUF_BYTES) { printf("ERR duration: at most %u ms at %u S/s\n", (unsigned)(RX_BUF_BYTES / 2u * 1000u / fs), (unsigned)fs); return; }
+        pdx_web_set_mode("reception");
         pdx_web_stop();
         pdx_web_mark_radio_dirty();
         const char *e = pdx_rx_start((uint32_t)(mhz * 1e6 + 0.5), gain);
         if (e) { printf("ERR RX %s\n", e); return; }
-        printf("RXSTREAM LO %u Hz, %u ms a %u S/s (CIC%u /%u, shift %u)\n", (unsigned)pdx_rx_lo_hz(), ms, (unsigned)fs,
+        printf("RXSTREAM LO %u Hz, %u ms at %u S/s (CIC%u /%u, shift %u)\n", (unsigned)pdx_rx_lo_hz(), ms, (unsigned)fs,
                order, decim, shift);
         fflush(stdout);
         con_wait_tx(pdMS_TO_TICKS(100));
@@ -1278,7 +1278,7 @@ static void handle_cmd(char *line)
         e = pdx_rx_stream((int8_t *)rx_buf, n, decim, order, shift, &st);
         if (e) {
             extern uint32_t rx_diag[12];
-            printf("ERR %s | blocchi riusciti %u, elaborazione max %u cicli | start %u wi %u wsw %u banco %u segnaposto %u | parole %08x %08x %08x %08x | indice dopo %u | banco nuovo segnaposto %u\n", e,
+            printf("ERR %s | blocks done %u, max processing %u cycles | start %u wi %u wsw %u bank %u placeholder %u | words %08x %08x %08x %08x | index after %u | new bank placeholder %u\n", e,
                    (unsigned)(rx_diag[4] & 0xFFFFu), (unsigned)rx_diag[11], (unsigned)rx_diag[0], (unsigned)rx_diag[1], (unsigned)rx_diag[2], (unsigned)rx_diag[3], (unsigned)(rx_diag[4] >> 16), (unsigned)rx_diag[5],
                    (unsigned)rx_diag[6], (unsigned)rx_diag[7], (unsigned)rx_diag[8], (unsigned)rx_diag[9], (unsigned)rx_diag[10]);
             return;
@@ -1287,15 +1287,15 @@ static void handle_cmd(char *line)
         rx_fs = fs;
         rx_board = true;
         rx_lo = pdx_rx_lo_hz();
-        printf("RXSTREAM fine: %u coppie lette, %u campioni, %.2f cicli/coppia, motore oltre il lettore %u volte, "
-               "rms %.1f, saturati %u, ritardo max %u coppie\n", (unsigned)st.pairs_in, (unsigned)st.samples_out,
+        printf("RXSTREAM end: %u pairs read, %u samples, %.2f cycles/pair, engine beyond the reader %u times, "
+               "rms %.1f, saturated %u, max delay %u pairs\n", (unsigned)st.pairs_in, (unsigned)st.samples_out,
                st.pairs_in ? (double)st.cycles / st.pairs_in : 0.0, (unsigned)st.overruns, (double)st.rms,
                (unsigned)st.clipped, (unsigned)st.max_lag);
-        printf("RXSTREAM primi campioni (I,Q):");
+        printf("RXSTREAM first samples (I,Q):");
         for (int k = 0; k < 24; k++) printf(" %d,%d", (int)(int8_t)rx_buf[1000 + 2 * k], (int)(int8_t)rx_buf[1001 + 2 * k]);
         printf("\n");
 
-    } else if (!strcasecmp(argv[0], "RXBANK")) {             /* RXBANK <valore selezione> <us>: quali banchi scrive il motore */
+    } else if (!strcasecmp(argv[0], "RXBANK")) {             /* RXBANK <selection value> <us>: which banks the engine writes */
         extern void pdx_rx_banktest(uint32_t, uint32_t, uint32_t[4], uint32_t *, uint32_t *);
         if (argc < 3) { printf("ERR RXBANK <sel> <us>\n"); return; }
         pdx_web_stop();
@@ -1304,9 +1304,9 @@ static void handle_cmd(char *line)
         if (e) { printf("ERR RX %s\n", e); return; }
         uint32_t c[4], i0, i1;
         pdx_rx_banktest((uint32_t)atoi(argv[1]), (uint32_t)atoi(argv[2]), c, &i0, &i1);
-        printf("RXBANK sel %s: scritte banco A(0x3FCC) %u, banco B(0x3FCD) %u, indice %u -> %u\n", argv[1],
+        printf("RXBANK sel %s: written bank A(0x3FCC) %u, bank B(0x3FCD) %u, index %u -> %u\n", argv[1],
                (unsigned)c[1], (unsigned)c[2], (unsigned)(i0 & 16383u), (unsigned)(i1 & 16383u));
-    } else if (!strcasecmp(argv[0], "RXSWITCH")) {           /* RXSWITCH <usA> <usB>: cambio di banco durante la corsa */
+    } else if (!strcasecmp(argv[0], "RXSWITCH")) {           /* RXSWITCH <usA> <usB>: bank switch during the run */
         extern void pdx_rx_switchtest(uint32_t, uint32_t, uint32_t[8]);
         if (argc < 3) { printf("ERR RXSWITCH <usA> <usB>\n"); return; }
         pdx_web_stop();
@@ -1315,18 +1315,18 @@ static void handle_cmd(char *line)
         if (e) { printf("ERR RX %s\n", e); return; }
         uint32_t o[8];
         pdx_rx_switchtest((uint32_t)atoi(argv[1]), (uint32_t)atoi(argv[2]), o);
-        printf("RXSWITCH indice: prima del cambio %u, subito dopo %u, dopo 5 us %u, alla fine %u | A: %u coppie (da %u a %u) | "
-               "B: %u coppie (da %u a %u)\n", (unsigned)(o[0] & 16383u), (unsigned)(o[1] & 16383u), (unsigned)(o[2] & 16383u),
+        printf("RXSWITCH index: before the switch %u, right after %u, after 5 us %u, at the end %u | A: %u pairs (from %u to %u) | "
+               "B: %u pairs (from %u to %u)\n", (unsigned)(o[0] & 16383u), (unsigned)(o[1] & 16383u), (unsigned)(o[2] & 16383u),
                (unsigned)(o[3] & 16383u), (unsigned)(o[4] & 0xFFFFu), (unsigned)(o[4] >> 16), (unsigned)o[5],
                (unsigned)(o[6] & 0xFFFFu), (unsigned)(o[6] >> 16), (unsigned)o[7]);
-    } else if (!strcasecmp(argv[0], "RXBENCH")) {            /* RXBENCH <decim> <ordine>: cicli per coppia del decimatore */
+    } else if (!strcasecmp(argv[0], "RXBENCH")) {            /* RXBENCH <decim> <order>: cycles per pair of the decimator */
         extern float pdx_rx_bench(unsigned, unsigned, uint32_t);
-        if (argc < 3) { printf("ERR RXBENCH <decim 8|16> <ordine 2|3>\n"); return; }
+        if (argc < 3) { printf("ERR RXBENCH <decim 8|16> <order 2|3>\n"); return; }
         pdx_web_stop();
-        printf("RXBENCH decim %s ordine %s: %.2f cicli/coppia (limite 15,0 a 16 Msps)\n", argv[1], argv[2],
+        printf("RXBENCH decim %s order %s: %.2f cycles/pair (limit 15.0 at 16 Msps)\n", argv[1], argv[2],
                (double)pdx_rx_bench((unsigned)atoi(argv[1]), (unsigned)atoi(argv[2]), 20));
-    } else if (!strcasecmp(argv[0], "RXDUMP")) {             /* cattura in binario a 230400 baud, con CRC32 (a 460800 la CH340 perde byte) */
-        if (!rx_len) { printf("ERR nessuna cattura\n"); return; }
+    } else if (!strcasecmp(argv[0], "RXDUMP")) {             /* binary capture at 230400 baud, with CRC32 (at 460800 the CH340 loses bytes) */
+        if (!rx_len) { printf("ERR no capture\n"); return; }
         const uint32_t crc = esp_rom_crc32_le(0, rx_buf, rx_len);
         printf("RXDUMP %u %08" PRIx32 " %u %u\n", (unsigned)rx_len, crc, (unsigned)rx_fs, (unsigned)rx_lo);
         fflush(stdout);
@@ -1350,17 +1350,17 @@ static void handle_cmd(char *line)
         vTaskDelay(pdMS_TO_TICKS(300));
         con_set_baud(115200);
         vTaskDelay(pdMS_TO_TICKS(100));
-        printf("\nRXDUMP fine\n");
+        printf("\nRXDUMP end\n");
 
-    } else if (!strcasecmp(argv[0], "RXBOARD")) {           /* prova: la cattura caricata con RXLOAD viene dalla scheda */
+    } else if (!strcasecmp(argv[0], "RXBOARD")) {           /* test: the capture loaded with RXLOAD comes from the board */
         rx_board = true;
-        printf("OK cattura trattata come della scheda (compensazione del decimatore)\n");
-    } else if (!strcasecmp(argv[0], "REBOOTCFG")) {        /* prova: riavvio software senza TX (RTC e riquadro restano) */
+        printf("OK capture treated as from the board (decimator compensation)\n");
+    } else if (!strcasecmp(argv[0], "REBOOTCFG")) {        /* test: software restart without TX (RTC and box are kept) */
         reboot_and_run("CONFIGMODE");
-    } else if (!strcasecmp(argv[0], "CONFIGMODE")) {       /* dopo il riavvio di fine TX: solo configurazione */
-        printf("OK modo configurazione (radio pulita, access point)\n");
+    } else if (!strcasecmp(argv[0], "CONFIGMODE")) {       /* after the restart at the end of a TX: configuration only */
+        printf("OK configuration mode (clean radio, access point)\n");
 
-    } else if (!strcasecmp(argv[0], "PARROTPAUSE")) {       /* pausa del ciclo con il Parrot (dopo il riavvio) */
+    } else if (!strcasecmp(argv[0], "PARROTPAUSE")) {       /* cycle pause with the Parrot (after the restart) */
         const long s = argc >= 2 ? atol(argv[1]) : 0;
         if (s < 5 || s > 3600) { printf("ERR PARROTPAUSE <5..3600 s> [dry]\n"); return; }
         bool qsy = false;
@@ -1370,7 +1370,7 @@ static void handle_cmd(char *line)
         if (dry) {                                           /* prova: ascolto vero, nessun riavvio e nessuna TX */
             tele_qsy_window = qsy;
             const int r = parrot_listen((unsigned)s, cfg.parrot_stab);
-            printf("PARROTPAUSE dry: dopo la pausa %s\n", r > 0 ? "risposta (PARROTREPLY ... BEACON)" : r == 0 ? "ripresa del ciclo (BEACON)" : "configurazione (fermato)");
+            printf("PARROTPAUSE dry: after the pause %s\n", r > 0 ? "reply (PARROTREPLY ... BEACON)" : r == 0 ? "cycle resume (BEACON)" : "configuration (stopped)");
             return;
         }
         parrot_pause_run((uint32_t)s, qsy);
@@ -1397,9 +1397,9 @@ static void handle_cmd(char *line)
         pdx_tele_print();
 
     } else if (!strcasecmp(argv[0], "PARROT") || !strcasecmp(argv[0], "PARROTDEC")) {
-        /* PARROT <ascolto_s> <risposta_s> [stabilizzazione_s] [dry]: ascolta sulla frequenza del beacon, cattura 2 s,
-         * decodifica, poi riavvia e risponde con QRZ e QRK in sovrimpressione (dry: senza TX).
-         * PARROTDEC: solo la decodifica della cattura in memoria (prove senza RF). */
+        /* PARROT <listen_s> <reply_s> [settling_s] [dry]: listens on the beacon frequency, captures 2 s,
+         * decodes, then restarts and replies with QRZ and QRK in the overlay (dry: without TX).
+         * PARROTDEC: only the decoding of the capture in memory (tests without RF). */
         const bool only_dec = !strcasecmp(argv[0], "PARROTDEC");
         const unsigned listen_s = !only_dec && argc >= 2 ? (unsigned)atoi(argv[1]) : 0;
         const unsigned reply_s = !only_dec && argc >= 3 ? (unsigned)atoi(argv[2]) : 60;
@@ -1407,11 +1407,11 @@ static void handle_cmd(char *line)
         bool dry = false;
         for (int i = 1; i < argc; i++) if (!strcasecmp(argv[i], "dry")) dry = true;
         if (!only_dec && (listen_s < 5 || listen_s > 3600 || reply_s < 10 || reply_s > TX_MAX_S)) {
-            printf("ERR PARROT <ascolto 5..3600 s> <risposta 10..%u s> [stabilizzazione s] [dry]\n", (unsigned)TX_MAX_S);
+            printf("ERR PARROT <listen 5..3600 s> <reply 10..%u s> [settling s] [dry]\n", (unsigned)TX_MAX_S);
             return;
         }
-        if (!parrot_bufs()) { printf("ERR memoria\n"); return; }
-        pdx_web_set_mode("Parrot: ascolto");
+        if (!parrot_bufs()) { printf("ERR memory\n"); return; }
+        pdx_web_set_mode("Parrot: listening");
         pdx_web_stop();
         if (only_dec) {
             if (!rx_len) { printf("ERR nessuna cattura\n"); return; }
@@ -1427,15 +1427,15 @@ static void handle_cmd(char *line)
         } else if (parrot_listen(listen_s, stab_s) <= 0) {
             return;
         }
-        if (only_dec || dry) { pdx_led_idle(); printf("PARROT %s: nessuna TX\n", only_dec ? "solo decodifica" : "prova a secco"); return; }
+        if (only_dec || dry) { pdx_led_idle(); printf("PARROT %s: no TX\n", only_dec ? "decoding only" : "dry run"); return; }
         char c[32];
         snprintf(c, sizeof(c), "PARROTREPLY %u", reply_s);
         reboot_and_run(c);
 
     } else if (!strcasecmp(argv[0], "PARROTREPLY") || !strcasecmp(argv[0], "PARROTDUMP")) {
-        /* PARROTREPLY <s>: risposta in TX (barre + sovrimpressione con QRZ e QRK); PARROTDUMP <pacchetti>: lo stesso TS
-         * in esadecimale, senza RF */
-        if (!parrot_valid()) { printf("ERR nessun QSO in memoria (PARROT o PARROTDEC)\n"); return; }
+        /* PARROTREPLY <s>: reply on TX (bars + overlay with QRZ and QRK); PARROTDUMP <packets>: the same TS
+         * in hexadecimal, without RF */
+        if (!parrot_valid()) { printf("ERR no QSO in memory (PARROT or PARROTDEC)\n"); return; }
         const bool dump = !strcasecmp(argv[0], "PARROTDUMP");
         const uint32_t secs = argc >= 2 ? (uint32_t)atoi(argv[1]) : 60u;
         parrot_texts();
@@ -1462,7 +1462,7 @@ static void handle_cmd(char *line)
             if (!bgp) bgp = heap_caps_malloc(PDX_IMG_BYTES, MALLOC_CAP_SPIRAM);
             if (bgp) {
                 memcpy(bgp, lc.bg, PDX_IMG_BYTES);
-                /* coordinate nel fotogramma 16:9 320x180, che è la fascia centrale (righe 30..209) dello sfondo */
+                /* coordinates in the 16:9 320x180 frame, which is the central strip (rows 30..209) of the background */
                 uint8_t *img = bgp + PDX_IMG_HDR + (size_t)PDX_SRC_Y0 * PDX_IMG_W * 2;
                 const int pw = pdx_pip_w(), px = (PDX_CAM_W - pw - 8) & ~1, py = 60;
                 pdx_pip_paste(img, PDX_CAM_W, PDX_CAM_H, px, py);
@@ -1472,7 +1472,7 @@ static void handle_cmd(char *line)
                              pdx_pip_label(), 1);
                 lc.bg = bgp;
                 lc.pip_x = (int16_t)px;
-                printf("PARROT riquadro nella risposta: %s %dx%d a x=%d\n", pdx_pip_label(), pw, pdx_pip_h(), px);
+                printf("PARROT box in the reply: %s %dx%d at x=%d\n", pdx_pip_label(), pw, pdx_pip_h(), px);
             }
         }
         lc.ovl_full = true;
@@ -1490,7 +1490,7 @@ static void handle_cmd(char *line)
           lc.sr = b;
           lc.shortf = parrot.shortf; }
         if (dump) {
-            printf("PARROTDUMP %u pacchetti\n", (unsigned)secs);
+            printf("PARROTDUMP %u packets\n", (unsigned)secs);
             const char *e = pdx_live_dump(&lc, secs);
             if (e) printf("ERR %s\n", e);
             return;
@@ -1500,7 +1500,7 @@ static void handle_cmd(char *line)
         uint32_t fkhz;
         if (!tx_common(fa, lc.amp, secs, &fkhz)) return;
         lc.freq_khz = pdx_cfg_final_khz(&cfg, fkhz, NULL);
-        printf("TX ON PARROT risposta a %s per %u s: %s | %s\n", parrot.call, (unsigned)secs, parrot_l1, parrot_l2);
+        printf("TX ON PARROT reply to %s for %u s: %s | %s\n", parrot.call, (unsigned)secs, parrot_l1, parrot_l2);
         tx_start_note();
         const char *why;
         const uint32_t ms = pdx_live_play(&lc, secs * 1000u, tx_stop_hw, &why);
@@ -1533,25 +1533,25 @@ static void handle_cmd(char *line)
         tele_clear();
         tx_end_note(ms, true);
 
-    } else if (!strcasecmp(argv[0], "RXLOAD")) {             /* RXLOAD <byte> <fs>: cattura dal PC in PSRAM (prove) */
+    } else if (!strcasecmp(argv[0], "RXLOAD")) {             /* RXLOAD <bytes> <fs>: capture from the PC into PSRAM (tests) */
         if (argc < 3) { printf("ERR RXLOAD <byte> <fs>\n"); return; }
         const uint32_t len = (uint32_t)atoi(argv[1]);
         if (!rx_buf) rx_buf = heap_caps_malloc(RX_BUF_BYTES, MALLOC_CAP_SPIRAM);
-        if (!rx_buf || len > RX_BUF_BYTES) { printf("ERR memoria o lunghezza\n"); return; }
+        if (!rx_buf || len > RX_BUF_BYTES) { printf("ERR memory or length\n"); return; }
         pdx_web_stop();
-        printf("RXLOAD pronto a 230400 baud\n");
+        printf("RXLOAD ready at 230400 baud\n");
         fflush(stdout);
         con_wait_tx(pdMS_TO_TICKS(200));
         con_set_baud(230400);
         static uint8_t *blk;
         if (!blk) blk = heap_caps_malloc(4096 + 12, MALLOC_CAP_SPIRAM);
-        if (!blk) { printf("ERR memoria\n"); return; }
+        if (!blk) { printf("ERR memory\n"); return; }
         const uint32_t nblk = (len + 4095u) / 4096u;
         uint32_t got = 0;
         int64_t t_last = esp_timer_get_time();
         uint8_t *seen = calloc(nblk, 1);
         while (got < nblk && esp_timer_get_time() - t_last < 20000000) {
-            /* cerca A5 5A, poi intestazione, dati e CRC */
+            /* looks for A5 5A, then header, data and CRC */
             uint8_t c;
             if (con_read(&c, 1, pdMS_TO_TICKS(100)) != 1 || c != 0xA5) continue;
             if (con_read(&c, 1, pdMS_TO_TICKS(100)) != 1 || c != 0x5A) continue;
@@ -1576,26 +1576,26 @@ static void handle_cmd(char *line)
         con_set_baud(115200);
         vTaskDelay(pdMS_TO_TICKS(100));
         if (got == nblk) { rx_len = len; rx_fs = (uint32_t)atoi(argv[2]); rx_board = false; }
-        printf("\nRXLOAD fine: %u/%u blocchi%s\n", (unsigned)got, (unsigned)nblk, got == nblk ? "" : " (incompleto)");
+        printf("\nRXLOAD end: %u/%u blocks%s\n", (unsigned)got, (unsigned)nblk, got == nblk ? "" : " (incomplete)");
 
-    } else if (!strcasecmp(argv[0], "RXDEC")) {              /* RXDEC [SR]: decodifica DVB-S2 della cattura in PSRAM */
-        if (!rx_len) { printf("ERR nessuna cattura\n"); return; }
+    } else if (!strcasecmp(argv[0], "RXDEC")) {              /* RXDEC [SR]: DVB-S2 decoding of the capture in PSRAM */
+        if (!rx_len) { printf("ERR no capture\n"); return; }
         static uint8_t *ts;
         static uint8_t *ok;
         if (!ok) ok = heap_caps_malloc(RXDEC_TS_MAX, MALLOC_CAP_SPIRAM);
         if (!ts) ts = heap_caps_malloc(188u * RXDEC_TS_MAX, MALLOC_CAP_SPIRAM);
-        if (!ts || !ok) { printf("ERR memoria\n"); return; }
+        if (!ts || !ok) { printf("ERR memory\n"); return; }
         pdx_web_stop();
         s2rx_env_t env = {rxdec_alloc, rxdec_free, rxdec_log, rxdec_ms, NULL, NULL, 0};
         s2rx_report_t rep;
-        printf("RXDEC %u campioni a %u S/s, PSRAM libera %u KB\n", (unsigned)(rx_len / 2u), (unsigned)rx_fs,
+        printf("RXDEC %u samples at %u S/s, free PSRAM %u KB\n", (unsigned)(rx_len / 2u), (unsigned)rx_fs,
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024u));
         s2rx_set_board_capture(rx_board);
         s2rx_set_narrow(rx_board && rx_fs == 500000u);       /* cattura stretta del Parrot (LO spostato) */
         const uint32_t np = s2rx_run((const int8_t *)rx_buf, rx_len / 2u, (float)rx_fs, argc >= 2 ? (uint32_t)atoi(argv[1]) : 0u,
                                      &env, &rep, ts, RXDEC_TS_MAX, ok);
-        printf("RXDEC risultato: rilevato %d SR %u freq %+.1f Hz MER %.1f dB D %.1f frame %d LDPC %d BB %d TS %u (errati %u) "
-               "QRZ %s | tempo %u ms (front-end %u, aggancio %u, frame %u) PSRAM libera %u KB\n", rep.detected,
+        printf("RXDEC result: detected %d SR %u freq %+.1f Hz MER %.1f dB D %.1f frame %d LDPC %d BB %d TS %u (bad %u) "
+               "QRZ %s | time %u ms (front-end %u, lock %u, frame %u) free PSRAM %u KB\n", rep.detected,
                (unsigned)rep.sr, (double)rep.freq_hz, (double)rep.mer_db, (double)rep.d_margin_db, rep.frames, rep.ldpc_ok,
                rep.bb_ok, (unsigned)np, (unsigned)rep.ts_crc_bad, rep.call[0] ? rep.call : "-", (unsigned)rep.ms_total,
                (unsigned)rep.ms_front, (unsigned)rep.ms_sync, (unsigned)rep.ms_frames,
@@ -1653,22 +1653,22 @@ static void handle_cmd(char *line)
         printf("LED verde fisso (RX) per 3 s\n"); fflush(stdout);
         pdx_led_rx();
         vTaskDelay(pdMS_TO_TICKS(3000));
-        printf("LED giallo fisso (attesa) per 3 s\n"); fflush(stdout);
+        printf("LED steady yellow (idle) for 3 s\n"); fflush(stdout);
         pdx_led_idle();
         vTaskDelay(pdMS_TO_TICKS(3000));
         static const int lv[3] = {-40, -20, -5};
         for (int i = 0; i < 3; i++) {
-            printf("LED rosso lampeggiante (TX a %d dB) per 4 s\n", lv[i]); fflush(stdout);
+            printf("LED blinking red (TX at %d dB) for 4 s\n", lv[i]); fflush(stdout);
             pdx_led_tx(lv[i]);
             vTaskDelay(pdMS_TO_TICKS(4000));
         }
         pdx_led_idle();
-        printf("OK LED di nuovo in attesa (giallo)\n");
+        printf("OK LED idle again (yellow)\n");
 
-    } else if (!strcasecmp(argv[0], "S2TEST")) {             /* codificatore DVB-S2 del firmware contro quello del PC */
+    } else if (!strcasecmp(argv[0], "S2TEST")) {             /* DVB-S2 encoder of the firmware against the one on the PC */
         pdx_s2_selftest();
 
-    } else if (!strcasecmp(argv[0], "HEAPS")) {              /* diagnosi: regioni dell'heap (il banco del DAC deve restarne fuori) */
+    } else if (!strcasecmp(argv[0], "HEAPS")) {              /* diagnosis: heap regions (the DAC bank must stay out of them) */
         heap_caps_print_heap_info(MALLOC_CAP_INTERNAL);
         heap_caps_print_heap_info(MALLOC_CAP_SPIRAM);
 
@@ -1734,26 +1734,26 @@ static void handle_cmd(char *line)
         pdx_cfg_lock();
         const bool saved = pdx_cfg_save(&cfg) && pdx_tele_save() && pdx_seq_save() && pdx_xtal_save() && pdx_ext_save();
         pdx_cfg_unlock();
-        printf(saved ? "OK configurazione salvata\n" : "ERR salvataggio\n");
-        if (saved) pdx_led_confirm();                         /* giallo lento: conferma */
+        printf(saved ? "OK configuration saved\n" : "ERR saving\n");
+        if (saved) pdx_led_confirm();                         /* slow yellow: confirmation */
 
     } else if (!strcasecmp(argv[0], "DEFAULTS")) {
         pdx_cfg_defaults(&cfg);
-        printf("OK valori predefiniti (SAVE per salvarli) ");
+        printf("OK default values (SAVE to keep them) ");
         pdx_cfg_print(&cfg);
 
     } else if (!strcasecmp(argv[0], "BEACON")) {
         run_beacon();
 
-    } else if (!strcasecmp(argv[0], "WIFI")) {              /* WIFI ON|OFF: access point di configurazione */
+    } else if (!strcasecmp(argv[0], "WIFI")) {              /* WIFI ON|OFF: configuration access point */
         if (argc == 2 && !strcasecmp(argv[1], "OFF")) pdx_web_stop();
         else if (argc == 2 && !strcasecmp(argv[1], "ON")) pdx_web_start();
         else printf("ERR WIFI ON|OFF\n");
 
-    } else if (!strcasecmp(argv[0], "CAMBENCH")) {           /* CAMBENCH <w> <h> <fotogrammi> <kbps> <fps> */
-        if (argc != 6) { printf("ERR argomenti\n"); return; }
+    } else if (!strcasecmp(argv[0], "CAMBENCH")) {           /* CAMBENCH <w> <h> <frames> <kbps> <fps> */
+        if (argc != 6) { printf("ERR arguments\n"); return; }
         const int frames = atoi(argv[3]);
-        if (frames < 1 || frames > 1000) { printf("ERR fotogrammi 1..1000\n"); return; }
+        if (frames < 1 || frames > 1000) { printf("ERR frames 1..1000\n"); return; }
         pdx_cam_bench(atoi(argv[1]), atoi(argv[2]), frames, atoi(argv[4]), atoi(argv[5]));
 
     } else if (!strcasecmp(argv[0], "SDINFO")) {             /* microSD: scheda, spazio, .bin di /beacon (sola lettura) */
@@ -1842,30 +1842,30 @@ static void handle_cmd(char *line)
         else { printf("OK SD formattata FAT32, cartella /beacon creata\n"); pdx_sd_print(); }
 
     } else {
-        printf("ERR comando sconosciuto\n");
+        printf("ERR unknown command\n");
     }
 }
 
-/* partenza automatica: solo se AUTO = ON, dopo boot_wait_s secondi in cui un tasto o BOOT la annullano */
+/* automatic start: only if AUTO = ON, after boot_wait_s seconds in which a key or BOOT cancels it */
 static void autostart(void)
 {
     if (!cfg.auto_tx) {
-        printf("AUTO TX OFF: nessuna trasmissione finché non arriva un comando (BEACON per avviare)\n");
+        printf("AUTO TX OFF: no transmission until a command arrives (BEACON to start)\n");
         return;
     }
-    printf("AUTO TX ON: partenza tra %u s. Un tasto, il pulsante BOOT o l'apertura della pagina web annullano.\n",
+    printf("AUTO TX ON: start in %u s. A key, the BOOT button or opening the web page cancel it.\n",
            cfg.boot_wait_s);
-    pdx_web_set_mode("AUTO TX in attesa");
+    pdx_web_set_mode("AUTO TX waiting");
     pdx_web_start();
     for (int s = cfg.boot_wait_s; s > 0; s--) {
-        if (s % 5 == 0 || s <= 3) { printf("AUTO TX tra %d s\n", s); fflush(stdout); }
+        if (s % 5 == 0 || s <= 3) { printf("AUTO TX in %d s\n", s); fflush(stdout); }
         for (int k = 0; k < 20; k++) {
-            if (pdx_web_take_start_request()) break;      /* AVVIA dalla pagina: subito */
+            if (pdx_web_take_start_request()) break;      /* START from the page: at once */
             if (stop_requested() || pdx_web_seen_client()) {
                 while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));
                 discard_input();
-                printf("AUTO TX annullata: modo configurazione\n");
-                pdx_web_set_mode("configurazione");
+                printf("AUTO TX cancelled: configuration mode\n");
+                pdx_web_set_mode("configuration");
                 return;
             }
             vTaskDelay(pdMS_TO_TICKS(50));
@@ -1882,8 +1882,8 @@ void app_main(void)
     gpio_config(&boot_pin);
     printf("\n=== ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - %s ===\n", FW_VERSION);
     pdx_rf_init();
-    printf("PHY pronta, LO %.3f Hz\n", pdx_rf_lo_hz());
-    printf(pdx_cfg_load(&cfg) ? "configurazione caricata\n" : "nessuna configurazione salvata: valori predefiniti\n");
+    printf("PHY ready, LO %.3f Hz\n", pdx_rf_lo_hz());
+    printf(pdx_cfg_load(&cfg) ? "configuration loaded\n" : "no saved configuration: default values\n");
     pdx_cfg_print(&cfg);
     if (!pdx_tele_load()) printf("telecontrollo: nessuna configurazione salvata, valori predefiniti\n");
     pdx_tele_print();
@@ -1905,9 +1905,9 @@ void app_main(void)
     tele_rt_boot(esp_reset_reason() == ESP_RST_SW);
     char pending[128];
     if (take_pending(pending, sizeof(pending))) {
-        printf("comando dopo il riavvio: %s\n", pending);
+        printf("command after the restart: %s\n", pending);
         pdx_cfg_print(&cfg);
-        handle(pending);                            /* TX con la radio mai passata dal modo AP */
+        handle(pending);                            /* TX with the radio never switched to AP mode */
     } else {
         autostart();
     }
@@ -1917,7 +1917,7 @@ void app_main(void)
     size_t used = 0;
     for (;;) {
         uint8_t c;
-        if (pdx_web_take_start_request()) {         /* AVVIA BEACON dalla pagina web */
+        if (pdx_web_take_start_request()) {         /* START BEACON from the web page */
             run_beacon();
             used = 0;
         }

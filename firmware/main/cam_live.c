@@ -1,7 +1,7 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Video dal vivo per il TS (vedi cam_live.h). La camera viene inizializzata una sola volta: spegnerla e riaccenderla
- * blocca il driver (prova del 29/10). Pin: schema Freenove / diymore ESP32-S3-CAM; D0 (GPIO11) della scheda di prova è
- * interrotto, in YUV si perde solo il bit meno significativo. */
+ * Live video for the TS (see cam_live.h). The camera is initialized only once: switching it off and on again
+ * hangs the driver (test of 29/10). Pins: Freenove / diymore ESP32-S3-CAM layout; D0 (GPIO11) of the test board is
+ * broken, in YUV only the least significant bit is lost. */
 #include "cam_live.h"
 
 #include <string.h>
@@ -10,22 +10,22 @@
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 
-#define FRAME_BYTES (PDX_CAM_W * PDX_CAM_H * 2)                      /* fotogramma codificato 320x180 */
-#define SRC_OFF ((size_t)PDX_SRC_Y0 * PDX_CAM_W * 2)                 /* prima riga usata delle sorgenti 320x240 */
-/* riquadro della camera nel PiP: metà risoluzione (160x90, parte centrale), a destra sopra la fascia del contatore */
+#define FRAME_BYTES (PDX_CAM_W * PDX_CAM_H * 2)                      /* encoded frame 320x180 */
+#define SRC_OFF ((size_t)PDX_SRC_Y0 * PDX_CAM_W * 2)                 /* first used row of the 320x240 sources */
+/* camera box in the PiP: half resolution (160x90, central part), on the right above the counter strip */
 #define PIP_X 154
 #define PIP_Y 60
 #define PIP_H (PDX_CAM_H / 2)
 
 static bool cam_ok;
 static esp_h264_enc_handle_t enc;
-static uint8_t *work;                     /* immagine composta (PiP, immagine fissa) */
+static uint8_t *work;                     /* composed image (PiP, still image) */
 static bool flip_h, flip_v;
 
 void pdx_cam_set_flip(bool h, bool v) { flip_h = h; flip_v = v; }
 
-/* orientamento: la OV3660 di questa scheda dà l'immagine specchiata, quindi "dritta" = hmirror 1; l'utente può
- * ribaltare in orizzontale e in verticale (camera montata capovolta sul traliccio) */
+/* orientation: the OV3660 of this board gives a mirrored image, so "upright" = hmirror 1; the user can
+ * flip horizontally and vertically (camera mounted upside down on the mast) */
 static void apply_flip(void)
 {
     sensor_t *s = esp_camera_sensor_get();
@@ -51,17 +51,17 @@ const char *pdx_cam_live_init(int fps, int kbps, bool camera)
         };
         if (esp_camera_init(&c) != ESP_OK) return "camera";
         apply_flip();
-        /* i primi fotogrammi dopo l'accensione arrivano lenti: scartati qui, prima che parta la TX (con la TX già in
-         * corso svuotavano il buffer dei simboli, 30/10: 4395 volte nel primo segmento PiP) */
+        /* the first frames after power-on arrive slowly: discarded here, before the TX starts (with the TX already
+         * running they emptied the symbol buffer, 30/10: 4395 times in the first PiP segment) */
         for (int i = 0; i < 4; i++) {
             camera_fb_t *fb = esp_camera_fb_get();
             if (fb) esp_camera_fb_return(fb);
         }
         cam_ok = true;
     }
-    if (!work && !(work = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_SPIRAM))) return "memoria";
-    /* encoder nuovo a ogni segmento: il primo fotogramma è un IDR con SPS/PPS, così il ricevitore decodifica subito
-     * (con l'encoder riutilizzato il segmento partiva a metà GOP) */
+    if (!work && !(work = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_SPIRAM))) return "memory";
+    /* new encoder for each segment: the first frame is an IDR with SPS/PPS, so the receiver decodes immediately
+     * (with the reused encoder the segment started in the middle of a GOP) */
     if (enc) {
         esp_h264_enc_close(enc);
         esp_h264_enc_del(enc);
@@ -98,7 +98,7 @@ static void pip_inset(uint8_t *dst, const uint8_t *cam)
         for (int x = 0; x < PDX_CAM_W / 2 + 4; x += 2, p += 4) { p[0] = 235; p[1] = 128; p[2] = 235; p[3] = 128; }
     }
     for (int oy = 0; oy < PIP_H; oy++) {
-        const uint8_t *s = cam + SRC_OFF + (size_t)(2 * oy) * PDX_CAM_W * 2;   /* righe 30..208 della camera, una su due */
+        const uint8_t *s = cam + SRC_OFF + (size_t)(2 * oy) * PDX_CAM_W * 2;   /* rows 30..208 of the camera, one out of two */
         uint8_t *d = dst + ((size_t)(PIP_Y + oy) * PDX_CAM_W + PIP_X) * 2;
         for (int j = 0; j < PDX_CAM_W / 4; j++, s += 8, d += 4) {
             d[0] = (uint8_t)((s[0] + s[2] + 1) >> 1);
@@ -118,13 +118,13 @@ uint32_t pdx_cam_live_frame(pdx_live_src_t src, const uint8_t *bg, uint8_t *out,
     if (src != PDX_SRC_IMG && !(fb = esp_camera_fb_get())) return 0;
     uint8_t *img;
     if (src == PDX_SRC_CAM) {
-        img = fb->buf + SRC_OFF;                            /* fascia centrale 16:9 della QVGA, senza copia */
+        img = fb->buf + SRC_OFF;                            /* central 16:9 strip of the QVGA, without copy */
     } else {
         memcpy(work, bg + SRC_OFF, FRAME_BYTES);
         if (src == PDX_SRC_PIP) pip_inset(work, fb->buf);
         img = work;
     }
-    if (fb && src != PDX_SRC_CAM) {                        /* il fotogramma della camera è già copiato */
+    if (fb && src != PDX_SRC_CAM) {                        /* the camera frame is already copied */
         esp_camera_fb_return(fb);
         fb = NULL;
     }

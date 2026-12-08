@@ -1,12 +1,12 @@
 /* ESP32-S3_PDX Parrot - IZ7PDX - GPL-3.0
- * Ricevitore DVB-S2 in C (porting di tools/parrot/s2_rx.py), pensato per la memoria dell'ESP32-S3:
- *   - la cattura resta int8; i simboli sono salvati int8 (1,3 MB per 2 s a 333 kS)
- *   - filtro adattato RRC + mescolatore a blocchi, in due passate (temporizzazione, poi simboli): il segnale filtrato
- *     non viene mai memorizzato
- *   - PLHEADER cercati nel primo tratto (due frame) e poi seguiti di frame in frame
- *   - frequenza fine dai PLHEADER (correlazione differenziale), niente FFT grandi
- *   - LDPC min-sum a strati (righe in ordine: la catena della parità a scala si percorre in una sola iterazione)
- * Tutto in float a singola precisione (FPU dell'S3) e interi. */
+ * DVB-S2 receiver in C (port of tools/parrot/s2_rx.py), designed for the memory of the ESP32-S3:
+ *   - the capture stays int8; the symbols are stored as int8 (1.3 MB for 2 s at 333 kS)
+ *   - RRC matched filter + block mixer, in two passes (timing, then symbols): the filtered signal
+ *     is never stored
+ *   - PLHEADERs searched in the first stretch (two frames) and then followed from frame to frame
+ *   - fine frequency from the PLHEADERs (differential correlation), no large FFTs
+ *   - layered min-sum LDPC (rows in order: the staircase parity chain is traversed in a single iteration)
+ * All in single-precision float (FPU of the S3) and integers. */
 #include "s2rx.h"
 
 #define _USE_MATH_DEFINES
@@ -30,7 +30,7 @@
 typedef struct { float re, im; } cf;
 
 static const s2rx_env_t *E;
-static bool droop_comp;                /* cattura dal decimatore della scheda: compensare la sua risposta */
+static bool droop_comp;                /* capture from the decimator of the board: compensate its response */
 void s2rx_set_board_capture(bool on) { droop_comp = on; }
 static bool narrow;                    /* SR sotto 100 kS con il LO spostato: la gobba della radio attorno al LO si ignora */
 void s2rx_set_narrow(bool on) { narrow = on; }
@@ -59,11 +59,11 @@ static const uint32_t SR_STD[] = {40000, 50000, 66666, 100000, 125000, 250000, 3
 static const uint32_t PLS_ROWS[6] = {0x55555555u, 0x33333333u, 0x0F0F0F0Fu, 0x00FF00FFu, 0x0000FFFFu, 0xFFFFFFFFu};
 static const char PLS_SCR[65] = "0111000110011101100000111100100101010011010000100010110111111010";
 
-static int8_t (*pls_a)[64];          /* 128 x 64, +-1 dopo lo scrambling (PSRAM: la RAM statica è contata) */
+static int8_t (*pls_a)[64];          /* 128 x 64, +-1 after the scrambling (PSRAM: the static RAM is counted) */
 static float sof_a[26];
 static cf U90[90];                   /* pi/2 BPSK: h = a * U */
 static cf dref_sof[26];              /* D[n] = h[n] conj(h[n-1]) per n = 1..25 */
-static cf dref_pair[32];             /* coppie del PLS code, n = 27 + 2i, con il segno per TYPE LSB = 0 */
+static cf dref_pair[32];             /* pairs of the PLS code, n = 27 + 2i, with the sign for TYPE LSB = 0 */
 static bool tables_ready;
 
 static cf cmul(cf a, cf b) { return (cf){a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
@@ -105,17 +105,17 @@ static void init_tables(void)
 
 static cf hdr_sym(int v, int n) { const float a = n < 26 ? sof_a[n] : pls_a[v][n - 26]; return (cf){a * U90[n].re, a * U90[n].im}; }
 
-/* ------------------------------------------------------------------------------------ simboli */
+/* ------------------------------------------------------------------------------------ symbols */
 
 typedef struct {
-    int8_t *sym;                     /* simboli complessi int8 interlacciati */
+    int8_t *sym;                     /* interleaved int8 complex symbols */
     uint32_t nsym;
-    float dphi;                      /* correzione di frequenza per simbolo (rad) */
+    float dphi;                      /* frequency correction per symbol (rad) */
 } symbuf_t;
 
 static inline cf sym_at(const symbuf_t *S, uint32_t k) { return (cf){(float)S->sym[2 * k], (float)S->sym[2 * k + 1]}; }
 
-/* metrica di correlazione differenziale del PLHEADER in m (0..1), e la somma complessa sul SOF (per la frequenza) */
+/* differential correlation metric of the PLHEADER at m (0..1), and the complex sum over the SOF (for the frequency) */
 static float hdr_metric(const symbuf_t *S, uint32_t m, cf *sof_sum)
 {
     if (m + 90 > S->nsym || m == 0) return 0;
@@ -126,7 +126,7 @@ static float hdr_metric(const symbuf_t *S, uint32_t m, cf *sof_sum)
         const cf cur = sym_at(S, m + n);
         if (n < 26 || (n >= 27 && (n & 1))) {
             const cf d = cmulc(cur, prev);
-            en += cabs2(d);                                      /* energia: una sola radice alla fine */
+            en += cabs2(d);                                      /* energy: a single root at the end */
             if (n < 26) { const cf t = cmulc(d, dref_sof[n]); sp.re += t.re; sp.im += t.im; }
             else { const cf t = cmulc(d, dref_pair[(n - 27) / 2]); pp.re += t.re; pp.im += t.im; }
         }
@@ -134,11 +134,11 @@ static float hdr_metric(const symbuf_t *S, uint32_t m, cf *sof_sum)
     }
     if (sof_sum) *sof_sum = sp;
     const float a = cabs2((cf){sp.re + pp.re, sp.im + pp.im}), b = cabs2((cf){sp.re - pp.re, sp.im - pp.im});
-    /* |somma| / sqrt(57 * energia): uguale a |somma| / somma dei moduli per simboli di ampiezza costante */
+    /* |sum| / sqrt(57 * energy): equal to |sum| / sum of the moduli for symbols of constant amplitude */
     return en > 0 ? sqrtf((a > b ? a : b) / (57.0f * en)) : 0;
 }
 
-/* ------------------------------------------------------------------------------------ spettro */
+/* ------------------------------------------------------------------------------------ spectrum */
 
 static void fft(cf *x, int n)
 {
@@ -190,8 +190,8 @@ static bool detect(const int8_t *iq, uint32_t n, float fs, float mi, float mq, f
             const float fa = (float)(k - NFFT / 2) * fs / NFFT;
             const float f = fa / 16e6f;                                         /* frequenza normalizzata a 16 Msps */
             const float x4 = (float)M_PI * f * 4, x16 = (float)M_PI * f * 16;
-            const float h1 = fabsf(f) < 1e-9f ? 4.0f : sinf(x4) / sinf((float)M_PI * f);       /* somma di 4 */
-            const float h3 = fabsf(f) < 1e-9f ? 4.0f : sinf(x16) / sinf(x4);                  /* CIC /4 a 4 Msps */
+            const float h1 = fabsf(f) < 1e-9f ? 4.0f : sinf(x4) / sinf((float)M_PI * f);       /* sum of 4 */
+            const float h3 = fabsf(f) < 1e-9f ? 4.0f : sinf(x16) / sinf(x4);                  /* CIC /4 at 4 Msps */
             float g = (h1 / 4) * (h3 / 4) * (h3 / 4) * (h3 / 4);
             if (hb) {                                                           /* (-1 0 9 16 9 0 -1)/32 a 1 Msps */
                 const float w = 2.0f * (float)M_PI * fa / 1e6f;
@@ -230,8 +230,8 @@ static bool detect(const int8_t *iq, uint32_t n, float fs, float mi, float mq, f
     memcpy(srt, ps, NFFT * sizeof(float));
     qsort(srt, NFFT, sizeof(float), cmp_float);
     const float floor = srt[NFFT / 10];
-    /* cattura della scheda (Parrot sulla propria frequenza): il centro del segnale entro +-200 kHz. Ai bordi ci sono
-     * disturbi stretti che la compensazione del decimatore alza fino a +11 dB sopra il segnale vero (RF del 04/11) */
+    /* capture of the board (Parrot on its own frequency): the centre of the signal within +-200 kHz. At the edges there are
+     * narrow disturbances that the decimator compensation raises up to +11 dB above the real signal (RF of 04/11) */
     const int kr = droop_comp ? (int)(200e3f / (fs / NFFT)) : NFFT / 2;
     int k0 = NFFT / 2 - kr > 0 ? NFFT / 2 - kr : 0, k1 = NFFT / 2 + kr < NFFT ? NFFT / 2 + kr : NFFT - 1;
     if (narrow) {                                                    /* il segnale stretto sta sotto il LO: -150..-20 kHz */
@@ -264,7 +264,7 @@ static bool detect(const int8_t *iq, uint32_t n, float fs, float mi, float mq, f
     return ok;
 }
 
-/* ------------------------------------------------------------------------------------ filtro adattato e simboli */
+/* ------------------------------------------------------------------------------------ matched filter and symbols */
 
 static float rrc(float t, float b)
 {
@@ -281,16 +281,16 @@ static int16_t *cos_lut, *sin_lut;
 static bool lut_ready;
 
 typedef struct {
-    int16_t h[MAXTAP];               /* coefficienti Q13 */
+    int16_t h[MAXTAP];               /* Q13 coefficients */
     int ntap;
-    int16_t bi[2 * MAXTAP], bq[2 * MAXTAP];   /* anello doppio: lettura contigua */
+    int16_t bi[2 * MAXTAP], bq[2 * MAXTAP];   /* double ring: contiguous reading */
     int pos;
-    uint32_t phase, inc;             /* mescolatore: 2^32 = 2 pi */
+    uint32_t phase, inc;             /* mixer: 2^32 = 2 pi */
     int32_t dci, dcq;                /* continua x16 */
     float gain;
 } fe_t;
 
-/* virgola fissa: ingresso int8 x16 meno la continua, mescolatore a tabella Q14, FIR con coefficienti Q13 */
+/* fixed point: int8 input x16 minus the DC, mixer with Q14 table, FIR with Q13 coefficients */
 static void fe_init(fe_t *f, float fs, float fc, float sr, float mi, float mq)
 {
     if (!lut_ready) {
@@ -319,7 +319,7 @@ static void fe_init(fe_t *f, float fs, float fc, float sr, float mi, float mq)
 
 static inline void fe_seek(fe_t *f, uint32_t n) { f->phase = (uint32_t)((uint64_t)n * f->inc); }
 
-/* un campione d'ingresso -> un campione filtrato */
+/* one input sample -> one filtered sample */
 static inline cf fe_step(fe_t *f, int8_t xi8, int8_t xq8)
 {
     const int32_t x = xi8 * 16 - f->dci, y = xq8 * 16 - f->dcq;
@@ -333,7 +333,7 @@ static inline cf fe_step(fe_t *f, int8_t xi8, int8_t xq8)
     const int16_t *bi = &f->bi[f->pos], *bq = &f->bq[f->pos], *h = f->h;
     int32_t ai0 = 0, ai1 = 0, aq0 = 0, aq1 = 0;
     int t = 0;
-    for (; t + 1 < f->ntap; t += 2) {                                /* due accumulatori per canale */
+    for (; t + 1 < f->ntap; t += 2) {                                /* two accumulators per channel */
         ai0 += bi[t] * h[t]; ai1 += bi[t + 1] * h[t + 1];
         aq0 += bq[t] * h[t]; aq1 += bq[t + 1] * h[t + 1];
     }
@@ -341,9 +341,9 @@ static inline cf fe_step(fe_t *f, int8_t xi8, int8_t xq8)
     return (cf){(float)(ai0 + ai1) * f->gain, (float)(aq0 + aq1) * f->gain};
 }
 
-#define OM_BLOCK 1024                /* simboli per blocco della stima di temporizzazione */
-/* front-end completo su n campioni: due passate; restituisce i simboli (int8, rms ~40) e la pendenza dell'errore
- * di temporizzazione (per correggere l'SR) */
+#define OM_BLOCK 1024                /* symbols per block of the timing estimate */
+/* complete front-end on n samples: two passes; returns the symbols (int8, rms ~40) and the slope of the timing error
+ * (to correct the SR) */
 static uint32_t front_end(const int8_t *iq, uint32_t n, float fs, float fc, float sr, float mi, float mq,
                           int8_t *sym, uint32_t sym_max, float *slope, float *pow_out)
 {
@@ -357,13 +357,13 @@ static uint32_t front_end(const int8_t *iq, uint32_t n, float fs, float fc, floa
     const uint32_t t_fe0 = now_ms();
     fe_t f;
     fe_init(&f, fs, fc, sr, mi, mq);
-    /* passata 1: |y|^2 e^{-j 2 pi n sr / fs} (Oerder-Meyr) sui blocchi pari; i dispari si interpolano */
+    /* pass 1: |y|^2 e^{-j 2 pi n sr / fs} (Oerder-Meyr) on the even blocks; the odd ones are interpolated */
     const uint32_t om_inc = (uint32_t)(int64_t)llroundf(-sr / fs * 4294967296.0f);
-    float pw = 0, pwb = 0;                                           /* float: niente double emulati */
+    float pw = 0, pwb = 0;                                           /* float: no emulated doubles */
     uint32_t np = 0;
     for (uint32_t i = 0; i < n; i++) {
         const uint32_t b = (uint32_t)((float)i / sps) / OM_BLOCK;
-        if (b & 1u) {                                                /* blocco saltato: si riparte poco prima del pari */
+        if (b & 1u) {                                                /* block skipped: restart shortly before the even one */
             const uint32_t nxt = (uint32_t)ceilf((float)((b + 1) * OM_BLOCK) * sps);
             if (nxt > (uint32_t)f.ntap + 1 && i < nxt - (uint32_t)f.ntap - 1) { i = nxt - (uint32_t)f.ntap - 1; fe_seek(&f, i + 1); continue; }
         }
@@ -371,7 +371,7 @@ static uint32_t front_end(const int8_t *iq, uint32_t n, float fs, float fc, floa
         if ((b & 1u) || b >= nb) continue;
         const float e = cabs2(y);
         pwb += e;
-        if ((np & 1023u) == 1023u) { pw += pwb; pwb = 0; }               /* a blocchi: niente perdita di precisione */
+        if ((np & 1023u) == 1023u) { pw += pwb; pwb = 0; }               /* in blocks: no loss of precision */
         np++;
         const uint32_t li = (i * om_inc) >> (32 - LUT_BITS);
         v[b].re += e * (float)cos_lut[li];
@@ -381,7 +381,7 @@ static uint32_t front_end(const int8_t *iq, uint32_t n, float fs, float fc, floa
     const float meanp = pw / (float)(np ? np : 1);
     if (pow_out) *pow_out = meanp;
     for (uint32_t b = 0; b < nb; b += 2) tau[b] = -atan2f(v[b].im, v[b].re) / (2.0f * (float)M_PI);
-    for (uint32_t b = 2; b < nb; b += 2) {                           /* svolgimento sui pari */
+    for (uint32_t b = 2; b < nb; b += 2) {                           /* unwrapping on the even ones */
         float d = tau[b] - tau[b - 2];
         while (d > 0.5f) { tau[b] -= 1.0f; d -= 1.0f; }
         while (d < -0.5f) { tau[b] += 1.0f; d += 1.0f; }
@@ -400,7 +400,7 @@ static uint32_t front_end(const int8_t *iq, uint32_t n, float fs, float fc, floa
         sx += x; sy += ts[b]; sxx += x * x; sxy += x * ts[b];
     }
     *slope = (float)((nb * sxy - sx * sy) / (nb * sxx - sx * sx));    const uint32_t t_p1 = now_ms();
-    /* passata 2: simboli per interpolazione cubica sul segnale filtrato (anello di 64 campioni) */
+    /* pass 2: symbols by cubic interpolation on the filtered signal (ring of 64 samples) */
     fe_init(&f, fs, fc, sr, mi, mq);
     cf ring[64];
     uint32_t k = 0, nk = 0;
@@ -408,15 +408,15 @@ static uint32_t front_end(const int8_t *iq, uint32_t n, float fs, float fc, floa
     for (uint32_t i = 0; i < n && nk < sym_max; i++) {
         ring[i & 63] = fe_step(&f, iq[2 * i], iq[2 * i + 1]);
         for (;;) {
-            const float bc = (float)k / OM_BLOCK - 0.5f;             /* tau al simbolo k, interpolato tra i blocchi */
+            const float bc = (float)k / OM_BLOCK - 0.5f;             /* tau at symbol k, interpolated between the blocks */
             float tk;
             if (bc <= 0) tk = ts[0];
             else if (bc >= (float)(nb - 1)) tk = ts[nb - 1];
             else { const uint32_t b0 = (uint32_t)bc; const float fr = bc - (float)b0; tk = ts[b0] * (1 - fr) + ts[b0 + 1] * fr; }
             const float t = ((float)k + tk) * sps;
             const int32_t i0 = (int32_t)floorf(t);
-            if (i0 + 2 > (int32_t)i) break;                          /* serve ancora un campione */
-            if (i0 - 1 < (int32_t)i - 60) { k++; continue; }           /* troppo vecchio (solo all'inizio) */
+            if (i0 + 2 > (int32_t)i) break;                          /* one more sample is still needed */
+            if (i0 - 1 < (int32_t)i - 60) { k++; continue; }           /* too old (only at the beginning) */
             if (i0 < 1) { k++; continue; }
             const float mu = t - (float)i0;
             const cf xm1 = ring[(i0 - 1) & 63], x0 = ring[i0 & 63], x1 = ring[(i0 + 1) & 63], x2 = ring[(i0 + 2) & 63];
@@ -435,13 +435,13 @@ static uint32_t front_end(const int8_t *iq, uint32_t n, float fs, float fc, floa
             if (nk >= sym_max) break;
         }
     }
-    lg("  front-end %u campioni: passata 1 %u ms, passata 2 %u ms (%d coefficienti)", (unsigned)n,
+    lg("  front-end %u samples: pass 1 %u ms, pass 2 %u ms (%d coefficients)", (unsigned)n,
        (unsigned)(t_p1 - t_fe0), (unsigned)(now_ms() - t_p1), f.ntap);
     E->release(v); E->release(tau); E->release(ts);
     return nk;
 }
 
-/* ------------------------------------------------------------------------------------ geometria del frame */
+/* ------------------------------------------------------------------------------------ frame geometry */
 
 typedef struct {
     int v, modcod, shortf, pilots, ri;
@@ -466,7 +466,7 @@ static bool geom(int v, geom_t *g)
 
 static uint32_t frame_len(int v) { geom_t g; if (geom(v, &g)) return g.L; return (v >> 2) == 0 ? 3330 : 0; }
 
-/* indice nel frame (dal PLHEADER) del simbolo di dati d */
+/* index in the frame (from the PLHEADER) of the data symbol d */
 static inline uint32_t data_pos(const geom_t *g, uint32_t d)
 {
     if (!g->pilots) return 90 + d;
@@ -501,19 +501,19 @@ static bool gold_init(uint32_t len)
 
 static const cf JM[4] = {{1, 0}, {0, -1}, {-1, 0}, {0, 1}};          /* j^(-R) */
 
-/* ------------------------------------------------------------------------------------ LDPC a strati */
+/* ------------------------------------------------------------------------------------ layered LDPC */
 
 typedef struct {
     int ri, shortf;
     uint32_t n, k, nk, nedge;
     uint32_t *rowptr;                /* nk + 1 */
     uint16_t *col;                   /* nedge */
-    int16_t *R;                      /* messaggi check -> variabile */
-    int16_t *Lv;                     /* LLR totali (|Lv| < 4096: 16 bit bastano) */
+    int16_t *R;                      /* check -> variable messages */
+    int16_t *Lv;                     /* total LLRs (|Lv| < 4096: 16 bits are enough) */
 } ldpc_t;
 
 static ldpc_t LD;
-static uint32_t *par_bits;            /* bitset della parità (PSRAM), allocato con l'LDPC */
+static uint32_t *par_bits;            /* parity bitset (PSRAM), allocated with the LDPC */
 static const pdx_s2_table_t *LD_tab;
 
 static bool ldpc_build(const geom_t *g)
@@ -527,7 +527,7 @@ static bool ldpc_build(const geom_t *g)
     LD.ri = g->ri; LD.shortf = g->shortf; LD.n = t->nldpc; LD.k = t->kldpc; LD.nk = t->nldpc - t->kldpc;
     LD.rowptr = zalloc((LD.nk + 1) * sizeof(uint32_t));
     if (!LD.rowptr) return false;
-    /* conteggio: indirizzi delle tabelle (bit di informazione) + parità p_j (riga j) + p_(j-1) (riga j) */
+    /* count: table addresses (information bits) + parity p_j (row j) + p_(j-1) (row j) */
     uint32_t a = 0;
     for (uint32_t r = 0; r < t->nrows; r++) {
         for (uint32_t c = 0; c < t->rowlen[r]; c++, a++) {
@@ -561,8 +561,8 @@ static bool ldpc_build(const geom_t *g)
     return true;
 }
 
-/* equazioni non soddisfatte dalle decisioni (segno di Lv), calcolate come il codificatore: i bit di informazione in
- * ordine accumulano la parità in un bitset di 2 KB (RAM interna), senza percorrere gli archi in PSRAM */
+/* equations not satisfied by the decisions (sign of Lv), computed like the encoder: the information bits in
+ * order accumulate the parity in a 2 KB bitset (internal RAM), without walking the edges in PSRAM */
 static uint32_t ldpc_syndrome_lv(void)
 {
     const pdx_s2_table_t *t = LD_tab;
@@ -605,8 +605,8 @@ static int ldpc_decode(int max_iter, bool *ok)
         const uint32_t w = ldpc_syndrome_lv();
         if (w == 0) { *ok = true; return it; }
         if (it == max_iter) break;
-        /* niente miglioramenti per 3 iterazioni: ci si ferma (di solito il disturbo è nella parità a scala e i dati
-         * sono già giusti: lo dicono i CRC) */
+        /* no improvements for 3 iterations: stop (usually the disturbance is in the staircase parity and the data
+ * are already right: the CRCs say so) */
         if (w < best) { best = w; stall = 0; } else if (++stall >= 3) { *ok = false; return it; }
         for (uint32_t j = 0; j < LD.nk; j++) {
             const uint32_t e0 = LD.rowptr[j], d = LD.rowptr[j + 1] - e0;
@@ -620,7 +620,7 @@ static int ldpc_decode(int max_iter, bool *ok)
                 sg ^= x < 0;
                 if (ax < m1) { m2 = m1; m1 = ax; pos = i; } else if (ax < m2) m2 = ax;
             }
-            m1 = (m1 * 3) >> 2;                                    /* min-sum normalizzato, alfa 0,75 */
+            m1 = (m1 * 3) >> 2;                                    /* normalized min-sum, alpha 0.75 */
             m2 = (m2 * 3) >> 2;
             for (uint32_t i = 0; i < d; i++) {
                 const int32_t mag = i == pos ? m2 : m1;
@@ -634,7 +634,7 @@ static int ldpc_decode(int max_iter, bool *ok)
     return max_iter;
 }
 
-/* sindrome dalle decisioni grezze sui simboli (per scegliere il quadrante senza pilot) */
+/* syndrome from the raw decisions on the symbols (to choose the quadrant without pilots) */
 static uint32_t syndrome_sym(const cf *s, uint32_t nd)
 {
     for (uint32_t i = 0; i < nd; i++) { LD.Lv[2 * i] = s[i].re < 0 ? -1 : 1; LD.Lv[2 * i + 1] = s[i].im < 0 ? -1 : 1; }
@@ -682,7 +682,7 @@ static void ts_push(tsasm_t *a, const uint8_t *d, uint32_t len, uint32_t syncd, 
         if (a->have_prev) {
             const bool g = crc8(a->prev + 1, 187) == a->buf[0];
             if (g) a->crc_ok++; else a->crc_bad++;
-            if (a->ok && a->nout) a->ok[a->nout - 1] = g ? 1 : 0;   /* il CRC protegge il pacchetto precedente */
+            if (a->ok && a->nout) a->ok[a->nout - 1] = g ? 1 : 0;   /* the CRC protects the previous packet */
         }
         memcpy(a->prev, a->buf, 188);
         a->have_prev = true;
@@ -711,7 +711,7 @@ static void parse_ts(const uint8_t *ts, uint32_t np, s2rx_report_t *rep)
     for (uint32_t k = 0; k < np && !(have_sdt && have_pmt); k++) {
         const uint8_t *p = ts + 188 * k;
         const int pid = ((p[1] & 0x1F) << 8) | p[2];
-        if (!(p[1] & 0x40)) continue;                                /* solo sezioni che iniziano nel pacchetto */
+        if (!(p[1] & 0x40)) continue;                                /* only sections that start in the packet */
         if (pid != 0 && pid != 0x11 && pid != pmt_pid) continue;
         const int afc = (p[3] >> 4) & 3;
         int off = 4 + ((afc & 2) ? 1 + p[4] : 0);
@@ -754,7 +754,7 @@ static void parse_ts(const uint8_t *ts, uint32_t np, s2rx_report_t *rep)
     }
 }
 
-/* nominativo: prima parola del nome del servizio (o del fornitore) con lettere e almeno una cifra */
+/* callsign: first word of the service name (or of the provider) with letters and at least one digit */
 static void find_call(s2rx_report_t *rep)
 {
     const char *src[2] = {rep->service, rep->provider};
@@ -782,13 +782,13 @@ static void find_call(s2rx_report_t *rep)
     }
 }
 
-/* ------------------------------------------------------------------------------------ demodulazione di un frame */
+/* ------------------------------------------------------------------------------------ demodulation of a frame */
 
 typedef struct {
-    cf *y;                           /* simboli del frame (con la frequenza corretta), L + 90 */
-    cf *s;                           /* simboli di dati derotati */
-    float *ph;                       /* fase per simbolo di dati */
-    float *loc;                      /* rumore locale */
+    cf *y;                           /* symbols of the frame (with the corrected frequency), L + 90 */
+    cf *s;                           /* derotated data symbols */
+    float *ph;                       /* phase per data symbol */
+    float *loc;                      /* local noise */
     uint8_t *bits;
     uint8_t *df;                     /* DATA FIELD */
 } work_t;
@@ -833,7 +833,7 @@ static bool demod_frame(const symbuf_t *S, uint32_t m, int v, bool has_next, int
     const float phn = has_next ? block_phase(W->y, vn, g.L, 90, NULL) : 0;
     const float Q = (float)M_PI / 2;
     if (g.pilots) {
-        /* fasi: header (45), pilot (centro del blocco), header successivo; svolte e interpolate */
+        /* phases: header (45), pilot (centre of the block), next header; unwrapped and interpolated */
         float pts[40], phs[40];
         int np = 0;
         pts[np] = 45; phs[np++] = ph0;
@@ -891,9 +891,9 @@ static bool demod_frame(const symbuf_t *S, uint32_t m, int v, bool has_next, int
             W->s[d] = cmul(cmul(W->y[pos], r), JM[gold_R[pos - 90]]);
         }
     } else {
-        /* quarta potenza per slot; catena in avanti dal PLHEADER, all'indietro dal successivo se c'è un salto */
+        /* fourth power per slot; chain forward from the PLHEADER, backward from the next one if there is a jump */
         const uint32_t ns = g.slots;
-        float *p4 = W->ph, *rel = W->ph + 400, *fw = W->ph + 800, *bw = W->ph + 1200;   /* ph è libero fino alla fine */
+        float *p4 = W->ph, *rel = W->ph + 400, *fw = W->ph + 800, *bw = W->ph + 1200;   /* ph is free until the end */
         for (uint32_t sl = 0; sl < ns; sl++) {
             cf q = {0, 0};
             float den = 0;
@@ -919,10 +919,10 @@ static bool demod_frame(const symbuf_t *S, uint32_t m, int v, bool has_next, int
                 for (uint32_t sl = cut; sl < ns; sl++) fw[sl] = bw[sl];
             }
         }
-        /* punti (indice nei dati): header a -45, slot sl a 45 + 90 sl, header successivo a ndata + 45 */
+        /* points (index in the data): header at -45, slot sl at 45 + 90 sl, next header at ndata + 45 */
         const float tail = has_next ? wrap_to(phn, fw[ns - 1], 2 * (float)M_PI) : fw[ns - 1];
-        /* tra due punti la fase è lineare: un fasore iniziale e un passo costante per simbolo (niente seno e coseno
-         * per ogni simbolo) */
+        /* between two points the phase is linear: an initial phasor and a constant step per symbol (no sine and cosine
+         * for every symbol) */
         for (uint32_t kn = 0; kn <= ns; kn++) {
             const float x0 = kn == 0 ? -45.0f : 45.0f + 90.0f * (float)(kn - 1);
             const float v0 = kn == 0 ? ph0 : fw[kn - 1];
@@ -943,23 +943,23 @@ static bool demod_frame(const symbuf_t *S, uint32_t m, int v, bool has_next, int
                 r = cmul(r, step);
             }
         }
-        /* dopo ogni tratto disturbato: rotazione del resto scelta con la sindrome */
+        /* after every disturbed stretch: rotation of the rest chosen with the syndrome */
         uint32_t best = syndrome_sym(W->s, g.ndata);
         for (uint32_t sl = 0; sl < ns && best; sl++) {
             if (rel[sl] >= 0.6f || (sl && rel[sl - 1] < 0.6f)) continue;
             uint32_t bw_best = best;
             int br = 0;
             for (int r = 1; r < 4; r++) {
-                for (uint32_t d = 90 * sl; d < g.ndata; d++) W->s[d] = cmul(W->s[d], (cf){0, 1});   /* +90 gradi */
+                for (uint32_t d = 90 * sl; d < g.ndata; d++) W->s[d] = cmul(W->s[d], (cf){0, 1});   /* +90 degrees */
                 const uint32_t w = syndrome_sym(W->s, g.ndata);
                 if (w < bw_best) { bw_best = w; br = r; }
             }
-            for (uint32_t d = 90 * sl; d < g.ndata; d++) W->s[d] = cmul(W->s[d], (cf){0, 1});       /* torna a 0 */
+            for (uint32_t d = 90 * sl; d < g.ndata; d++) W->s[d] = cmul(W->s[d], (cf){0, 1});       /* back to 0 */
             for (int r = 0; r < br; r++) for (uint32_t d = 90 * sl; d < g.ndata; d++) W->s[d] = cmul(W->s[d], (cf){0, 1});
             best = bw_best;
         }
     }
-    /* MER (momenti M2/M4), rumore locale, LLR */
+    /* MER (moments M2/M4), local noise, LLR */
     float m2 = 0, m4 = 0;
     for (uint32_t d = 0; d < g.ndata; d++) { const float e = cabs2(W->s[d]); m2 += e; m4 += e * e; }
     m2 /= g.ndata; m4 /= g.ndata;
@@ -976,17 +976,17 @@ static bool demod_frame(const symbuf_t *S, uint32_t m, int v, bool has_next, int
         const float ei = W->s[d].re - (W->s[d].re < 0 ? -A : A), eq = W->s[d].im - (W->s[d].im < 0 ? -A : A);
         W->loc[d] = (ei * ei + eq * eq) / 2;
     }
-    for (uint32_t d = 0; d < g.ndata + win / 2; d++) {             /* media mobile centrata */
+    for (uint32_t d = 0; d < g.ndata + win / 2; d++) {             /* centred moving average */
         if (d < g.ndata) run += W->loc[d];
         if (d >= win) run -= W->loc[d - win];
         if (d >= win / 2) {
             const uint32_t c = d - win / 2;
             const uint32_t lo = d >= win ? d - win + 1 : 0, hi = d < g.ndata ? d : g.ndata - 1;
             float v = run / (float)(hi - lo + 1);
-            W->ph[c] = v > sig2 ? v : sig2;                          /* riuso di ph come rumore locale */
+            W->ph[c] = v > sig2 ? v : sig2;                          /* reuse of ph as local noise */
         }
     }
-    const float llr_scale = 4.0f;                                    /* LLR in quarti */
+    const float llr_scale = 4.0f;                                    /* LLR in quarters */
     for (uint32_t d = 0; d < g.ndata; d++) {
         const float k = 2 * A / W->ph[d] * llr_scale;
         float li = W->s[d].re * k, lq = W->s[d].im * k;
@@ -997,13 +997,13 @@ static bool demod_frame(const symbuf_t *S, uint32_t m, int v, bool has_next, int
     }
     const uint32_t t_l0 = now_ms();
     res->iter = ldpc_decode(10, &res->ok);
-    lg("  frame: fase+LLR %u ms, LDPC %u ms (%d iterazioni, %s)", (unsigned)(t_l0 - t_d0), (unsigned)(now_ms() - t_l0),
+    lg("  frame: phase+LLR %u ms, LDPC %u ms (%d iterations, %s)", (unsigned)(t_l0 - t_d0), (unsigned)(now_ms() - t_l0),
        res->iter, res->ok ? "ok" : "no");
     for (uint32_t i = 0; i < g.tab->kbch; i++) W->bits[i] = LD.Lv[i] < 0;
     return true;
 }
 
-/* ------------------------------------------------------------------------------------ catena completa */
+/* ------------------------------------------------------------------------------------ complete chain */
 
 static uint32_t refine(const symbuf_t *S, int64_t m, int search, float thr, int v0, int *v_out)
 {
@@ -1016,11 +1016,11 @@ static uint32_t refine(const symbuf_t *S, int64_t m, int search, float thr, int 
         if (x > best) { best = x; bk = (uint32_t)k; }
     }
     if (best < thr || !bk) return 0;
-    /* PLS code. La frequenza residua non è ancora corretta (S->dphi arriva dopo): con 2 kHz a 333 kS la fase ruota di
-     * oltre 90° lungo l'header e il MODCOD si leggeva sbagliato (3/4 letto 2/3, RF del 04/11). Rotazione per simbolo
-     * dalla correlazione differenziale del SOF, poi fase in coerenza */
-    /* fase coerente delle due metà del SOF (13 simboli ciascuna): la differenza / 13 dà la rotazione per simbolo con
-     * poco rumore (la stima differenziale simbolo per simbolo era troppo rumorosa) */
+    /* PLS code. The residual frequency is not corrected yet (S->dphi comes later): with 2 kHz at 333 kS the phase rotates by
+     * more than 90° along the header and the MODCOD was read wrong (3/4 read as 2/3, RF of 04/11). Rotation per symbol
+     * from the differential correlation of the SOF, then phase in coherence */
+    /* coherent phase of the two halves of the SOF (13 symbols each): the difference / 13 gives the rotation per symbol with
+     * little noise (the symbol by symbol differential estimate was too noisy) */
     cf h1 = {0, 0}, h2 = {0, 0};
     for (int n = 0; n < 26; n++) {
         const cf t = cmulc(sym_at(S, bk + n), hdr_sym(0, n));
@@ -1029,7 +1029,7 @@ static uint32_t refine(const symbuf_t *S, int64_t m, int search, float thr, int 
     const cf dh = cmulc(h2, h1);
     const float w = atan2f(dh.im, dh.re) / 13.0f;
     const cf a = {h1.re + h2.re, h1.im + h2.im};
-    const float ph = atan2f(a.im, a.re) - w * 12.5f;                 /* fase riferita al simbolo 0 */
+    const float ph = atan2f(a.im, a.re) - w * 12.5f;                 /* phase referred to symbol 0 */
     float aa[64], tot = 0;
     for (int n = 26; n < 90; n++) {
         const cf r = {cosf(-ph - w * n), sinf(-ph - w * n)};
@@ -1049,7 +1049,7 @@ static uint32_t refine(const symbuf_t *S, int64_t m, int search, float thr, int 
     return bk;
 }
 
-/* a fine decodifica: tutta la memoria grande torna libera (la prossima cattura può essere più lunga) */
+/* at the end of decoding: all the large memory becomes free again (the next capture may be longer) */
 static void release_all(void)
 {
     if (LD.rowptr) { E->release(LD.rowptr); E->release(LD.col); E->release(LD.R); E->release(LD.Lv); }
@@ -1068,14 +1068,14 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
     for (uint32_t i = 0; i < n; i++) { si += iq[2 * i]; sq += iq[2 * i + 1]; }
     const float mi = (float)((double)si / n), mq = (float)((double)sq / n);
     float fc, width, pk;
-    if (!detect(iq, n, fs, mi, mq, &fc, &width, &pk)) { lg("nessun segnale"); return 0; }
+    if (!detect(iq, n, fs, mi, mq, &fc, &width, &pk)) { lg("no signal"); return 0; }
     rep->peak_db = pk; rep->width_hz = width;
     /* symbol rate */
     float sr = (float)sr_hint;
     if (!sr_hint) {
         uint32_t near = SR_STD[0];
         for (uint32_t i = 0; i < NSR; i++) if (fabsf((float)SR_STD[i] - width) / SR_STD[i] < fabsf((float)near - width) / near) near = SR_STD[i];
-        if (fabsf((float)near - width) / near < 0.10f) sr = (float)near;   /* entro il 10%: niente prove */
+        if (fabsf((float)near - width) / near < 0.10f) sr = (float)near;   /* within 10%: no trials */
         else {
             float bm = -1;
             const uint32_t nprobe = (uint32_t)(0.15f * fs) < n ? (uint32_t)(0.15f * fs) : n;
@@ -1098,10 +1098,10 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
     /* al massimo 700k simboli (~21 frame normali QPSK, come 2 s a 333 kS): a 500 kS i 2 s davano 1M simboli = 2 MB e
      * le tabelle LDPC non trovavano più posto in PSRAM ("frame 0 non demodulato", RF del 06/11) */
     if ((float)n / (fs / sr) > 700000.0f) n = (uint32_t)(700000.0f * (fs / sr));
-    /* front-end; seconda passata se l'SR va corretto */
+    /* front-end; second pass if the SR needs correcting */
     const uint32_t symmax = (uint32_t)((float)n / (fs / sr)) + 64;
     symbuf_t S = {E->alloc(2 * (size_t)symmax), 0, 0};
-    if (!S.sym) { lg("memoria per i simboli"); return 0; }
+    if (!S.sym) { lg("memory for the symbols"); return 0; }
     float slope = 0, pw;
     for (int pass = 0; pass < 2; pass++) {
         S.nsym = front_end(iq, n, fs, fc, sr, mi, mq, S.sym, symmax, &slope, &pw);
@@ -1110,18 +1110,18 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
     }
     rep->sr = (uint32_t)lroundf(sr / (1 + slope));
     rep->ms_front = now_ms() - t0;
-    /* primo PLHEADER: massimo della metrica su due frame lunghi */
-    /* fino a 6 frame lunghi (~0,6 s a 333 kS): la cattura può iniziare prima del segnale */
+    /* first PLHEADER: maximum of the metric over two long frames */
+    /* up to 6 long frames (~0.6 s at 333 kS): the capture may start before the signal */
     uint32_t lim = 6 * 33282 + 90 < S.nsym - 90 ? 6 * 33282 + 90 : S.nsym - 90;
     float best = 0;
     uint32_t m0 = 0;
     for (uint32_t k = 1; k < lim; k++) { const float x = hdr_metric(&S, k, NULL); if (x > best) { best = x; m0 = k; } }
     int v0 = -1;
-    if (best < 0.30f || !refine(&S, m0, 0, 0.30f, -1, &v0)) { lg("nessun PLHEADER"); E->release(S.sym); return 0; }
+    if (best < 0.30f || !refine(&S, m0, 0, 0.30f, -1, &v0)) { lg("no PLHEADER"); E->release(S.sym); return 0; }
     {
         geom_t gv;
-        if (!geom(v0, &gv)) {                                        /* MODCOD non QPSK (o falso aggancio) */
-            lg("primo PLHEADER con MODCOD %d non gestito: segnale non riconosciuto", v0 >> 2);
+        if (!geom(v0, &gv)) {                                        /* MODCOD not QPSK (or false lock) */
+            lg("first PLHEADER with MODCOD %d not handled: signal not recognized", v0 >> 2);
             E->release(S.sym);
             return 0;
         }
@@ -1129,7 +1129,7 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
     static uint32_t hm[MAXHDR];
     static int hv[MAXHDR];
     int nh = 0;
-    /* all'indietro fino all'inizio, poi in avanti */
+    /* backward to the beginning, then forward */
     uint32_t back[MAXHDR];
     int nb = 0, vb[MAXHDR];
     {
@@ -1151,13 +1151,13 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
         if (!k || nh >= MAXHDR) break;
         hm[nh] = k; hv[nh++] = v;
     }
-    if (nh < 3) { lg("solo %d PLHEADER: segnale non riconosciuto", nh); E->release(S.sym); return 0; }
-    /* frequenza fine dai SOF: angolo medio della correlazione differenziale */
+    if (nh < 3) { lg("only %d PLHEADERs: signal not recognized", nh); E->release(S.sym); return 0; }
+    /* fine frequency from the SOFs: mean angle of the differential correlation */
     cf acc = {0, 0};
     for (int i = 0; i < nh; i++) { cf s; hdr_metric(&S, hm[i], &s); acc.re += s.re; acc.im += s.im; }
     S.dphi = atan2f(acc.im, acc.re);
-    {   /* affinamento: con il PLS noto i 90 simboli dell'header sono noti; correlazione a distanza 45 dopo la
-         * correzione grossolana (la stima differenziale da sola sbagliava di ~400 Hz a MER 12, prova del 04/11) */
+    {   /* refinement: with the PLS known the 90 symbols of the header are known; correlation at distance 45 after the
+ * coarse correction (the differential estimate alone was off by ~400 Hz at MER 12, test of 04/11) */
         cf q = {0, 0};
         for (int i = 0; i < nh; i++) {
             cf t[90];
@@ -1177,8 +1177,8 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
     rep->modcod = g0.modcod; rep->shortf = g0.shortf; rep->pilots = g0.pilots;
     snprintf(rep->fec, sizeof(rep->fec), "%s", g0.modcod ? RATES[g0.ri] : "?");
     rep->ms_sync = now_ms() - t0 - rep->ms_front;
-    lg("%d PLHEADER, MODCOD %d = QPSK %s %s pilot %s, frequenza %+.1f Hz, SR %u", nh, g0.modcod, rep->fec,
-       g0.shortf ? "corti" : "normali", g0.pilots ? "si" : "no", rep->freq_hz, (unsigned)rep->sr);
+    lg("%d PLHEADERs, MODCOD %d = QPSK %s %s pilots %s, frequency %+.1f Hz, SR %u", nh, g0.modcod, rep->fec,
+       g0.shortf ? "short" : "normal", g0.pilots ? "yes" : "no", rep->freq_hz, (unsigned)rep->sr);
     /* frame */
     work_t W;
     W.y = E->alloc(sizeof(cf) * (g0.L + 96));
@@ -1192,7 +1192,7 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
     T.out = ts_out; T.ok = ts_ok; T.max = ts_out ? ts_max : 0;
     float mers[MAXHDR];
     int nm = 0;
-    if (!W.y || !W.s || !W.ph || !W.loc || !W.bits || !W.df) lg("memoria per i frame insufficiente");
+    if (!W.y || !W.s || !W.ph || !W.loc || !W.bits || !W.df) lg("not enough memory for the frames");
     for (int i = 0; i < nh && W.y && W.s && W.ph && W.loc && W.bits && W.df; i++) {
         geom_t g;
         if (!geom(hv[i], &g)) { ts_push(&T, NULL, 0, 0, false); continue; }
@@ -1206,7 +1206,7 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
             break;
         }
         rep->frames++;
-        if (E->cst && E->cst_max && (fr.ok || !rep->cst_n)) {        /* costellazione: ultimo frame con LDPC buono */
+        if (E->cst && E->cst_max && (fr.ok || !rep->cst_n)) {        /* constellation: last frame with good LDPC */
             const uint32_t nc = g.ndata < E->cst_max ? g.ndata : E->cst_max;
             float m = 0;
             for (uint32_t d = 0; d < nc; d++) m += sqrtf(cabs2(W.s[d]));
@@ -1221,8 +1221,8 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
         rep->ldpc_ok += fr.ok;
         rep->ldpc_iter_sum += fr.iter;
         mers[nm++] = fr.mer;
-        /* BBHEADER: descrambling con la PRBS 1 + X^14 + X^15 */
-        uint32_t reg = 0;                                            /* stadi 1..15 = 100101010000000 */
+        /* BBHEADER: descrambling with the PRBS 1 + X^14 + X^15 */
+        uint32_t reg = 0;                                            /* stages 1..15 = 100101010000000 */
         const char *init = "100101010000000";
         for (int b = 0; b < 15; b++) reg |= (uint32_t)(init[b] - '0') << b;
         uint8_t hdr[10] = {0};
@@ -1248,31 +1248,31 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
         }
         rep->bb_ok += hok;
         ts_push(&T, W.df, hok ? dfl / 8 : 0, syncd, hok && dfl % 8 == 0);
-        if (E->on_call && !rep->call[0] && ts_out && hok) {          /* avviso appena il nominativo è leggibile */
+        if (E->on_call && !rep->call[0] && ts_out && hok) {          /* notification as soon as the callsign is readable */
             s2rx_report_t tmp;
             memset(&tmp, 0, sizeof(tmp));
             parse_ts(ts_out, T.nout < ts_max ? T.nout : ts_max, &tmp);
             find_call(&tmp);
             if (tmp.call[0]) {
-                lg("nominativo %s letto al frame %d", tmp.call, i + 1);
+                lg("callsign %s read at frame %d", tmp.call, i + 1);
                 E->on_call(tmp.call);
-                memcpy(rep->call, tmp.call, sizeof(rep->call));      /* non si riavvisa; ricalcolato alla fine */
+                memcpy(rep->call, tmp.call, sizeof(rep->call));      /* no new notification; recomputed at the end */
             }
         }
     }
     rep->call[0] = 0;
     rep->ms_frames = now_ms() - t0 - rep->ms_front - rep->ms_sync;
-    if (nm) {                                                        /* mediana del MER */
+    if (nm) {                                                        /* median of the MER */
         qsort(mers, (size_t)nm, sizeof(float), cmp_float);
         rep->mer_db = mers[nm / 2];
         rep->d_margin_db = rep->mer_db - (g0.modcod ? THRESH[g0.ri] : 0);
     }
     rep->ts_packets = T.nout; rep->ts_crc_ok = T.crc_ok; rep->ts_crc_bad = T.crc_bad;
     if (ts_out) { parse_ts(ts_out, T.nout < ts_max ? T.nout : ts_max, rep); find_call(rep); }
-    lg("MER %.1f dB, D %.1f, LDPC ok %d/%d (iterazioni medie %.1f), BBHEADER ok %d, TS %u pacchetti (CRC ok %u, errati %u)",
+    lg("MER %.1f dB, D %.1f, LDPC ok %d/%d (average iterations %.1f), BBHEADER ok %d, TS %u packets (CRC ok %u, bad %u)",
        rep->mer_db, rep->d_margin_db, rep->ldpc_ok, rep->frames, rep->frames ? (float)rep->ldpc_iter_sum / rep->frames : 0.0f,
        rep->bb_ok, (unsigned)T.nout, (unsigned)T.crc_ok, (unsigned)T.crc_bad);
-    lg("servizio \"%s\" fornitore \"%s\" QRZ %s video 0x%02x audio 0x%02x", rep->service, rep->provider,
+    lg("service \"%s\" provider \"%s\" CALL %s video 0x%02x audio 0x%02x", rep->service, rep->provider,
        rep->call[0] ? rep->call : "-", rep->vtype, rep->atype);
     E->release(S.sym);
     E->release(W.y); E->release(W.s); E->release(W.ph); E->release(W.loc); E->release(W.bits); E->release(W.df);

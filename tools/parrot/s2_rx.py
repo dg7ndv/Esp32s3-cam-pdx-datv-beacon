@@ -1,14 +1,14 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - Parrot P0: ricevitore DVB-S2 (QPSK, CCM, TS) su una cattura I/Q.
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - Parrot P0: DVB-S2 receiver (QPSK, CCM, TS) on an I/Q capture.
 
-Prototipo in Python dell'algoritmo che girerà sull'ESP32-S3 in modalità "cattura e decodifica dopo":
-  1. spettro medio: presenza del segnale, centro e larghezza a metà potenza -> scarto di frequenza e symbol rate
-  2. ricampionamento in frequenza a 4 campioni/simbolo con il filtro adattato RRC 0,35
-  3. frequenza fine con la quarta potenza
-  4. sincronismo di simbolo Oerder-Meyr a blocchi (con stima e correzione dell'errore di SR), interpolazione cubica
-  5. aggancio dei PLHEADER per correlazione differenziale (SOF + coppie del PLS code), decodifica del PLS code (128 parole)
-  6. fase da PLHEADER e pilot (oppure quarta potenza senza pilot), descrambling PL, MER, LLR
-  7. LDPC min-sum normalizzato (BCH non decodificato: i CRC-8 di BBHEADER e dei pacchetti dicono se il frame è buono)
-  8. BBHEADER, ricostruzione dei pacchetti TS, PAT / PMT / SDT -> nominativo, codec, rapporto QRK (MER e margine D)
+Python prototype of the algorithm that will run on the ESP32-S3 in "capture and decode afterwards" mode:
+  1. average spectrum: presence of the signal, centre and half-power width -> frequency offset and symbol rate
+  2. frequency resampling at 4 samples/symbol with the RRC 0.35 matched filter
+  3. fine frequency with the fourth power
+  4. Oerder-Meyr symbol synchronization in blocks (with estimation and correction of the SR error), cubic interpolation
+  5. PLHEADER lock by differential correlation (SOF + pairs of the PLS code), decoding of the PLS code (128 words)
+  6. phase from PLHEADER and pilots (or fourth power without pilots), PL descrambling, MER, LLR
+  7. normalized min-sum LDPC (BCH not decoded: the CRC-8 of the BBHEADER and of the packets tell whether the frame is good)
+  8. BBHEADER, reconstruction of the TS packets, PAT / PMT / SDT -> callsign, codec, QRK report (MER and margin D)
 
 Uso:
   python s2_rx.py out/cap.cs8 [--fs 1e6] [--ts out/rx.ts] [--png out/const.png] [--json out/rx.json]
@@ -28,18 +28,18 @@ import encoder as s2  # noqa: E402
 SQ2 = np.sqrt(0.5)
 ROLLOFF = 0.35
 SR_STD = [66000, 125000, 250000, 333000, 500000, 1000000, 1500000, 2000000]
-# soglie Es/N0 ideali QPSK (EN 302 307-1 tabella 13), per il margine "D" dei rapporti DATV
+# ideal QPSK Es/N0 thresholds (EN 302 307-1 table 13), for the "D" margin of the DATV reports
 THRESH = {"1/4": -2.35, "1/3": -1.24, "2/5": -0.30, "1/2": 1.00, "3/5": 2.23, "2/3": 3.10, "3/4": 4.03,
           "4/5": 4.68, "5/6": 5.18, "8/9": 6.20, "9/10": 6.42}
 STREAM_TYPES = {0x01: "MPEG-1 video", 0x02: "MPEG-2 video", 0x1B: "H.264", 0x24: "H.265", 0x03: "MPEG audio",
-                0x04: "MPEG audio", 0x0F: "AAC", 0x11: "AAC LATM", 0x81: "AC-3", 0x06: "privato"}
+                0x04: "MPEG audio", 0x0F: "AAC", 0x11: "AAC LATM", 0x81: "AC-3", 0x06: "private"}
 CALL_RE = re.compile(r"\b(?:[A-Z0-9]{1,3}/)?[A-Z]{0,2}[0-9]?[A-Z]{1,2}[0-9][A-Z0-9]{0,3}[A-Z](?:/[A-Z0-9]{1,4})?\b")
 
 
 # --------------------------------------------------------------------------------------------- PLHEADER
 
 def pls_bits(v: int) -> np.ndarray:
-    """64 bit del PLS code (già con lo scrambling) per v = MODCOD(5) | TYPE(2)."""
+    """64 bits of the PLS code (already with the scrambling) for v = MODCOD(5) | TYPE(2)."""
     b = s2.bits_msb(v, 7)
     y = 0
     for k in range(6):
@@ -51,7 +51,7 @@ def pls_bits(v: int) -> np.ndarray:
     return np.array([o ^ int(c) for o, c in zip(out, s2.PLS_SCRAMBLE)], np.int8)
 
 
-PLS_A = np.array([1 - 2 * pls_bits(v) for v in range(128)], np.float64)          # 128 x 64, valori +-1
+PLS_A = np.array([1 - 2 * pls_bits(v) for v in range(128)], np.float64)          # 128 x 64, values +-1
 SOF_A = 1 - 2 * np.array(s2.bits_msb(s2.SOF, 26), np.float64)
 U90 = np.where(np.arange(90) % 2 == 0, 1.0, -1.0) + 1j                         # pi/2 BPSK: h = a * U / sqrt(2)
 U90 *= SQ2
@@ -62,7 +62,7 @@ def header_symbols(v: int) -> np.ndarray:
 
 
 def diff_refs():
-    """riferimenti per la correlazione differenziale D[n] = y[n] conj(y[n-1]) sul PLHEADER, per TYPE LSB 0 e 1."""
+    """references for the differential correlation D[n] = y[n] conj(y[n-1]) on the PLHEADER, for TYPE LSB 0 and 1."""
     refs = []
     sc = np.array([int(c) for c in s2.PLS_SCRAMBLE])
     for b7 in (0, 1):
@@ -81,12 +81,12 @@ DREFS = diff_refs()
 
 
 def frame_geom(v: int):
-    """(lunghezza in simboli, indici dei dati, blocchi pilot, frame, rate) per MODCOD QPSK; MODCOD 0 = DUMMY."""
+    """(length in symbols, data indices, pilot blocks, frame, rate) for QPSK MODCOD; MODCOD 0 = DUMMY."""
     modcod, short, pilots = v >> 2, (v >> 1) & 1, v & 1
     if modcod == 0:
         return 90 + 36 * 90, None, [], None, None
     if modcod > 11:
-        return None, None, [], None, None                             # 8PSK / APSK: non gestiti
+        return None, None, [], None, None                             # 8PSK / APSK: not handled
     nldpc = 16200 if short else 64800
     slots = nldpc // 2 // 90
     idx, data, pbl = 90, [], []
@@ -113,7 +113,7 @@ def rotation(n: int) -> np.ndarray:
 # --------------------------------------------------------------------------------------------- LDPC
 
 class LdpcDecoder:
-    """min-sum normalizzato a inondazione, vettorizzato; H dalle tabelle B/C (stessa struttura del codificatore)."""
+    """normalized flooding min-sum, vectorized; H from tables B/C (same structure as the encoder)."""
 
     def __init__(self, frame: str, rate: str):
         nldpc = 64800 if frame == "normal" else 16200
@@ -179,10 +179,10 @@ def spectrum(x, fs, nfft=4096):
 
 
 def detect(x, fs):
-    """presenza del segnale, centro e larghezza a metà potenza (sopra il rumore) dallo spettro medio."""
+    """presence of the signal, centre and half-power width (above the noise) from the average spectrum."""
     f, p = spectrum(x, fs)
     ps = np.convolve(p, np.ones(9) / 9, mode="same")
-    floor = np.percentile(ps, 10)                                     # non la mediana: a 500 kS il segnale occupa 2/3 della banda
+    floor = np.percentile(ps, 10)                                     # not the median: at 500 kS the signal occupies 2/3 of the band
     pk = int(np.argmax(ps))
     snr_db = 10 * np.log10(ps[pk] / floor) if floor > 0 else 0.0
     if snr_db < 3.0:
@@ -195,7 +195,7 @@ def detect(x, fs):
     while hi < len(ps) - 1 and ps[hi + 1] > lvl:
         hi += 1
     df = f[1] - f[0]
-    # bordi interpolati tra i due bin a cavallo della soglia
+    # edges interpolated between the two bins straddling the threshold
     flo = f[lo] - df * (ps[lo] - lvl) / max(ps[lo] - ps[lo - 1], 1e-30) if lo > 0 else f[lo]
     fhi = f[hi] + df * (ps[hi] - lvl) / max(ps[hi] - ps[hi + 1], 1e-30) if hi < len(ps) - 1 else f[hi]
     return {"center": (flo + fhi) / 2, "width": fhi - flo, "peak_db": snr_db}
@@ -207,7 +207,7 @@ def snap_sr(w):
 
 
 def matched(x, fs, fc, sr):
-    """mescola a fc, ricampiona a 4*sr e filtra con l'RRC, tutto nel dominio della frequenza."""
+    """mixes at fc, resamples at 4*sr and filters with the RRC, all in the frequency domain."""
     n = len(x)
     xm = x * np.exp(-2j * np.pi * fc * np.arange(n) / fs)
     X = np.fft.fft(xm)
@@ -232,7 +232,7 @@ def fine_freq(r, fs4, max_hz):
 
 
 def om_timing(r, block=1024):
-    """Oerder-Meyr a blocchi su 4 campioni/simbolo: ritardo (in simboli) al centro di ogni blocco, svolto."""
+    """Oerder-Meyr in blocks on 4 samples/symbol: delay (in symbols) at the centre of each block, unwrapped."""
     ns = len(r) // 4
     nb = ns // block
     e = np.abs(r[:nb * block * 4]) ** 2
@@ -296,7 +296,7 @@ def sync_metric(y):
 
 
 def decode_pls(y, m):
-    """fase dal SOF, poi correlazione con le 128 parole del PLS code: (v, affidabilità 0..1, fase)."""
+    """phase from the SOF, then correlation with the 128 words of the PLS code: (v, reliability 0..1, phase)."""
     if m < 0 or m + 90 > len(y):
         return None, 0.0, 0.0
     h = y[m:m + 90]
@@ -308,7 +308,7 @@ def decode_pls(y, m):
 
 
 def find_headers(y, metric, thr=0.30, search=4):
-    """catena dei PLHEADER: dal picco più alto avanti e indietro, con ricerca locale di +-search simboli."""
+    """chain of PLHEADERs: from the highest peak forward and backward, with local search of +-search symbols."""
     m0 = int(np.argmax(metric))
     if metric[m0] < thr:
         return []
@@ -318,7 +318,7 @@ def find_headers(y, metric, thr=0.30, search=4):
         return [(m0, v0)]
 
     def refine(m):
-        """header vicino a m: correlazione sufficiente, PLS code affidabile e coerente (CCM: stesso MODCOD, o DUMMY)."""
+        """header near m: sufficient correlation, reliable and consistent PLS code (CCM: same MODCOD, or DUMMY)."""
         lo, hi = max(0, m - search), min(len(metric), m + search + 1)
         if lo >= hi:
             return None, None
@@ -332,7 +332,7 @@ def find_headers(y, metric, thr=0.30, search=4):
 
     out = [(m0, v0)]
     m, v = m0, v0
-    while True:                                                       # avanti
+    while True:                                                       # forward
         L = frame_geom(v)[0]
         k, v = refine(m + L)
         if k is None:
@@ -340,7 +340,7 @@ def find_headers(y, metric, thr=0.30, search=4):
         out.append((k, v))
         m = k
     m = m0
-    while True:                                                       # indietro (CCM: stessa lunghezza, o DUMMY)
+    while True:                                                       # backward (CCM: same length, or DUMMY)
         k = None
         for L in (L0, 3330):
             k, v = refine(m - L)
@@ -362,7 +362,7 @@ def frame_phase(y, m, v, geom, next_hdr):
     phs.append(np.angle(np.sum(y[m:m + 90] * np.conj(h))))
     pil = (1 + 1j) * SQ2
     for b in pbl:
-        known = pil * np.conj(ROT_LUT[R[b - 90]])                     # pilot dopo lo scrambling: p * j^R
+        known = pil * np.conj(ROT_LUT[R[b - 90]])                     # pilot after the scrambling: p * j^R
         pts.append(float(b[0] + 17.5))
         phs.append(np.angle(np.sum(y[m + b] * np.conj(known))))
     if next_hdr is not None and next_hdr[0] + 90 <= len(y):
@@ -370,12 +370,12 @@ def frame_phase(y, m, v, geom, next_hdr):
         pts.append(float(k - m + 45))
         phs.append(np.angle(np.sum(y[k:k + 90] * np.conj(header_symbols(vn)))))
     pts, phs = np.array(pts), np.unwrap(np.array(phs))
-    if not pbl:                                                       # senza pilot: quarta potenza per slot, ancorata
+    if not pbl:                                                       # without pilots: fourth power per slot, anchored
         s = y[m + data] * ROT_LUT[R[data - 90]]
         slots = s.reshape(-1, 90)
         q4 = -np.sum(slots ** 4, axis=1)
         p4 = np.angle(q4) / 4
-        rel = np.abs(q4) / (np.sum(np.abs(slots) ** 4, axis=1) + 1e-12)   # 1 = slot pulito, ~0 = disturbato
+        rel = np.abs(q4) / (np.sum(np.abs(slots) ** 4, axis=1) + 1e-12)   # 1 = clean slot, ~0 = disturbed
         Q = np.pi / 2
 
         def chain(start, order):
@@ -385,13 +385,13 @@ def frame_phase(y, m, v, geom, next_hdr):
                 out[i] = c = p
             return out
 
-        sv = chain(phs[0], range(len(p4)))                            # in avanti dal PLHEADER
+        sv = chain(phs[0], range(len(p4)))                            # forward from the PLHEADER
         sp = data[::90] + 45.0
         tail = phs[1:]
         if len(phs) > 1:
-            # il PLHEADER successivo ha fase assoluta: se la catena in avanti arriva su un altro quadrante c'è stato un
-            # salto di 90 gradi (tipicamente in uno slot colpito da un disturbo): dopo lo slot meno affidabile si usa la
-            # catena all'indietro, che parte dal PLHEADER successivo
+            # the next PLHEADER has absolute phase: if the forward chain ends up on another quadrant there was a
+            # 90 degree jump (typically in a slot hit by a disturbance): after the least reliable slot the
+            # backward chain is used, which starts from the next PLHEADER
             nh = phs[-1]
             k = np.round((nh - sv[-1]) / Q)
             if int(k) % 4 != 0:
@@ -410,7 +410,7 @@ _enc_ldpc = {}
 
 
 def syndrome_weight(s, frame, rate):
-    """equazioni di parità LDPC non soddisfatte dalle decisioni grezze sui simboli s (già derotati)."""
+    """LDPC parity equations not satisfied by the raw decisions on the symbols s (already derotated)."""
     if (frame, rate) not in _enc_ldpc:
         _enc_ldpc[(frame, rate)] = s2.Ldpc(frame, rate, 64800 if frame == "normal" else 16200)
     L = _enc_ldpc[(frame, rate)]
@@ -425,14 +425,14 @@ def syndrome_weight(s, frame, rate):
 
 
 def fix_quadrants(s, frame, rate, thr=0.6):
-    """senza pilot un disturbo può far saltare la fase di 90 gradi: dopo ogni tratto disturbato si provano le 4
-    rotazioni del resto del frame e si tiene quella con meno equazioni di parità non soddisfatte."""
+    """without pilots a disturbance can make the phase jump by 90 degrees: after every disturbed stretch the 4
+    rotations of the rest of the frame and the one with the fewest unsatisfied parity equations is kept."""
     sl = s.reshape(-1, 90)
     rel = np.abs(np.sum(sl ** 4, axis=1)) / (np.sum(np.abs(sl) ** 4, axis=1) + 1e-12)
     bad = np.flatnonzero(rel < thr)
     if not len(bad):
         return s
-    cuts = [int(bad[0])] + [int(b) for a, b in zip(bad, bad[1:]) if b != a + 1]   # inizio di ogni tratto
+    cuts = [int(bad[0])] + [int(b) for a, b in zip(bad, bad[1:]) if b != a + 1]   # start of each stretch
     best = syndrome_weight(s, frame, rate)
     if best == 0:
         return s
@@ -458,7 +458,7 @@ def demod_frame(y, m, v, geom, next_hdr, ldpc_iter):
     s = y[m + data] * np.exp(-1j * ph) * ROT_LUT[R[data - 90]]
     if not pbl:
         s = fix_quadrants(s, frame, rate)
-    # momenti M2/M4 (stima di SNR non distorta anche sotto soglia)
+    # moments M2/M4 (undistorted SNR estimate even below threshold)
     m2 = np.mean(np.abs(s) ** 2)
     m4 = np.mean(np.abs(s) ** 4)
     S = np.sqrt(max(2 * m2 * m2 - m4, 1e-12 * m2 * m2))
@@ -466,13 +466,13 @@ def demod_frame(y, m, v, geom, next_hdr, ldpc_iter):
     A = np.sqrt(S / 2)
     sigma2 = N / 2
     mer = 10 * np.log10(S / N)
-    # rumore stimato tratto per tratto (finestra di 2 slot): i disturbi impulsivi, per esempio i beacon Wi-Fi ogni
-    # 102,4 ms, abbassano l'affidabilità solo dei simboli colpiti e l'LDPC li ricostruisce dagli altri
+    # noise estimated stretch by stretch (window of 2 slots): impulsive disturbances, for example the Wi-Fi beacons every
+    # 102.4 ms, lower the reliability only of the symbols hit and the LDPC rebuilds them from the others
     ideal = A * (np.sign(s.real) + 1j * np.sign(s.imag))
     e2 = np.abs(s - ideal) ** 2 / 2
     win = 180
     loc = np.convolve(e2, np.ones(win) / win, mode="same")
-    sig_loc = np.maximum(loc, sigma2)                                  # mai più fiducia della media del frame
+    sig_loc = np.maximum(loc, sigma2)                                  # never more trust than the frame average
     llr = np.empty(2 * len(s), np.float32)
     llr[0::2] = 2 * A * s.real / sig_loc
     llr[1::2] = 2 * A * s.imag / sig_loc
@@ -506,8 +506,8 @@ def _enc_cache(frame, rate):
 # --------------------------------------------------------------------------------------------- TS
 
 class TsAssembler:
-    """ricostruisce i pacchetti TS; flags[i] = True (CRC-8 buono), False (errato), None (non verificabile: primo pacchetto
-    dopo un buco)."""
+    """reconstructs the TS packets; flags[i] = True (CRC-8 good), False (bad), None (not verifiable: first packet
+    after a gap)."""
 
     def __init__(self):
         self.buf = bytearray()
@@ -541,7 +541,7 @@ class TsAssembler:
                     self.crc_bad += 1
             self.prev = u
             self.packets.append(b"\x47" + u[1:])
-            # il CRC nel pacchetto i protegge il pacchetto i-1: si assegna l'esito al precedente
+            # the CRC in packet i protects packet i-1: the result is assigned to the previous one
             if flag is not None and self.flags:
                 self.flags[-1] = flag
             self.flags.append(None)
@@ -617,7 +617,7 @@ def parse_ts(packets):
 
 
 def _irap(pes: bytes, st: int):
-    """se il PES contiene un'immagine chiave (H.264 IDR, H.265 IRAP) restituisce il flusso elementare dell'immagine."""
+    """if the PES contains a key picture (H.264 IDR, H.265 IRAP) returns the elementary stream of the picture."""
     if len(pes) < 9 or pes[:3] != b"\x00\x00\x01":
         return None
     es = bytes(pes[9 + pes[8]:])
@@ -631,8 +631,8 @@ def _irap(pes: bytes, st: int):
 
 
 def video_keyframe(packets, flags, info):
-    """prima immagine chiave del video con TUTTI i pacchetti del suo PES a CRC buono e contatori di continuità in ordine;
-    None se nella cattura non ce n'è una integra (il PiP userà la costellazione)."""
+    """first key picture of the video with ALL the packets of its PES with good CRC and continuity counters in order;
+    None if the capture contains no intact one (the PiP will use the constellation)."""
     vs = [s for s in info["streams"] if s["type"] in (0x1B, 0x24)]
     if not vs:
         return None
@@ -643,14 +643,14 @@ def video_keyframe(packets, flags, info):
             continue
         afc, cc = (p[3] >> 4) & 3, p[3] & 0x0F
         off = 4 + (1 + p[4] if afc & 2 else 0)
-        if p[1] & 0x40:                                               # inizio di un nuovo PES: chiude il precedente
+        if p[1] & 0x40:                                               # start of a new PES: closes the previous one
             if pes is not None and good:
                 r = _irap(pes, st)
                 if r:
                     return r
             pes, good = bytearray(), True
         elif pes is None:
-            continue                                                  # cattura iniziata a metà di un PES
+            continue                                                  # capture started in the middle of a PES
         if f is not True:
             good = False
         if afc & 1:
@@ -663,7 +663,7 @@ def video_keyframe(packets, flags, info):
 
 
 def best_capture(results):
-    """tra più catture: prima quelle con QRZ letto, poi senza errori CRC, poi con immagine chiave, poi MER più alto."""
+    """among several captures: first those with the CALL read, then without CRC errors, then with a key picture, then the highest MER."""
     def key(r):
         rep = r[0]
         return (rep.get("call") is not None, rep.get("ts_crc_bad", 1) == 0, rep.get("keyframe") is not None,
@@ -672,8 +672,8 @@ def best_capture(results):
 
 
 def pip_png(kf, const, path, size=(160, 90)):
-    """PiP del segnale ricevuto: fotogramma chiave H.264 se integro (sull'S3: esp_h264), altrimenti la costellazione
-    (per l'H.265 l'S3 non ha un decodificatore). Sul PC il fotogramma si decodifica con ffmpeg."""
+    """PiP of the received signal: H.264 key frame if intact (on the S3: esp_h264), otherwise the constellation
+    (for H.265 the S3 has no decoder). On the PC the frame is decoded with ffmpeg."""
     import shutil
     import subprocess
     import tempfile
@@ -684,10 +684,10 @@ def pip_png(kf, const, path, size=(160, 90)):
             r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-frames:v", "1",
                                 "-vf", f"scale={size[0]}:{size[1]}", str(path)], capture_output=True)
             if r.returncode == 0 and Path(path).exists():
-                return "fotogramma H.264"
+                return "H.264 frame"
     if const is not None:
         const_png(const, path, size[1])
-        return "costellazione"
+        return "constellation"
     return None
 
 
@@ -700,12 +700,12 @@ def find_call(info):
     return None
 
 
-# --------------------------------------------------------------------------------------------- catena
+# --------------------------------------------------------------------------------------------- chain
 
 def pick_sr(x, fs, det, probe_s=0.25):
-    """symbol rate: se la larghezza a -3 dB è vicina (5%) a un valore standard si usa quello; altrimenti (calo del
-    filtro del ricevitore, segnale reale) si provano gli SR standard entro +-35% e si tiene quello con l'aggancio dei
-    PLHEADER più forte su un tratto breve della cattura."""
+    """symbol rate: if the -3 dB width is close (5%) to a standard value that one is used; otherwise (droop of the
+    receiver filter, real signal) the standard SRs within +-35% are tried and the one with the strongest PLHEADER lock
+    over a short stretch of the capture is kept."""
     w = det["width"]
     near = min(SR_STD, key=lambda s: abs(s - w) / s)
     if abs(near - w) / near < 0.05:
@@ -732,15 +732,15 @@ def receive(x, fs, sr_hint=None, max_frames=None, ldpc_iter=50, log=print):
     rep = {"detected": False}
     det = detect(x, fs)
     if det is None:
-        log("nessun segnale")
+        log("no signal")
         return rep, [], None
     sr = sr_hint or pick_sr(x, fs, det)
     rep.update(detected=True, peak_db=round(det["peak_db"], 1), width_hz=round(det["width"]), sr_coarse=sr,
                fc_coarse=round(det["center"]))
-    log(f"segnale: centro {det['center']:+.0f} Hz, larghezza -3 dB {det['width']:.0f} Hz -> SR {sr}, "
-        f"picco {det['peak_db']:.1f} dB sul rumore")
+    log(f"signal: centre {det['center']:+.0f} Hz, width -3 dB {det['width']:.0f} Hz -> SR {sr}, "
+        f"peak {det['peak_db']:.1f} dB above the noise")
     fc = det["center"]
-    for _ in range(2):                                                # secondo passo con l'SR misurato dal timing
+    for _ in range(2):                                                # second pass with the SR measured by the timing
         r = matched(x, fs, fc, sr)
         dfine = fine_freq(r, 4 * sr, max_hz=0.03 * sr)
         r *= np.exp(-2j * np.pi * dfine * np.arange(len(r)) / (4 * sr))
@@ -752,24 +752,24 @@ def receive(x, fs, sr_hint=None, max_frames=None, ldpc_iter=50, log=print):
     foff = fc + dfine
     sr_meas = sr / (1 + slope)
     rep.update(freq_offset_hz=round(foff, 1), sr=round(sr_meas))
-    log(f"frequenza {foff:+.1f} Hz, SR misurato {sr_meas:.0f} S/s ({len(y)} simboli)")
+    log(f"frequency {foff:+.1f} Hz, measured SR {sr_meas:.0f} S/s ({len(y)} symbols)")
     y = y / np.sqrt(np.mean(np.abs(y) ** 2))
     metric = sync_metric(y)
     hdrs = find_headers(y, metric)
-    if len(hdrs) < 3:                                                 # meno di 3 PLHEADER concatenati: non è DVB-S2
-        log("nessun PLHEADER" if not hdrs else f"solo {len(hdrs)} PLHEADER: segnale non riconosciuto")
+    if len(hdrs) < 3:                                                 # fewer than 3 chained PLHEADERs: not DVB-S2
+        log("no PLHEADER" if not hdrs else f"only {len(hdrs)} PLHEADERs: signal not recognized")
         rep["detected"] = False
         return rep, [], None
     v0 = hdrs[len(hdrs) // 2][1]
     geom0 = frame_geom(v0)
     rep.update(plframes=len(hdrs), modcod=v0 >> 2, frame=geom0[3], fec=geom0[4], pilots=bool(v0 & 1))
-    log(f"{len(hdrs)} PLHEADER, MODCOD {v0 >> 2} = QPSK {geom0[4]} {geom0[3]} pilot {'si' if v0 & 1 else 'no'}")
+    log(f"{len(hdrs)} PLHEADERs, MODCOD {v0 >> 2} = QPSK {geom0[4]} {geom0[3]} pilots {'yes' if v0 & 1 else 'no'}")
     asm = TsAssembler()
     mers, iters, okf, bbok, consts = [], [], 0, 0, []
     done = 0
     for n, (m, v) in enumerate(hdrs):
         geom = frame_geom(v)
-        if geom[1] is None:                                           # DUMMY o non gestito
+        if geom[1] is None:                                           # DUMMY or not handled
             asm.push(None)
             continue
         nxt = hdrs[n + 1] if n + 1 < len(hdrs) else None
@@ -800,9 +800,9 @@ def receive(x, fs, sr_hint=None, max_frames=None, ldpc_iter=50, log=print):
                ts_packets=len(ts), ts_crc_ok=asm.crc_ok, ts_crc_bad=asm.crc_bad,
                services=tsi["services"], streams=tsi["streams"], call=call, seconds=round(time.time() - t0, 1))
     rep["qrk"] = qrk_text(rep)
-    log(f"MER {rep['mer_db']} dB, D {rep['d_margin_db']}, LDPC ok {okf}/{done} (iterazioni medie "
-        f"{rep['ldpc_iter_mean']}), BBHEADER ok {bbok}, TS {len(ts)} pacchetti (CRC ok {asm.crc_ok}, errati {asm.crc_bad})")
-    log(f"servizi {tsi['services']}  flussi {[s['codec'] for s in tsi['streams']]}  QRZ {call}")
+    log(f"MER {rep['mer_db']} dB, D {rep['d_margin_db']}, LDPC ok {okf}/{done} (average iterations "
+        f"{rep['ldpc_iter_mean']}), BBHEADER ok {bbok}, TS {len(ts)} packets (CRC ok {asm.crc_ok}, bad {asm.crc_bad})")
+    log(f"services {tsi['services']}  streams {[s['codec'] for s in tsi['streams']]}  CALL {call}")
     log(f"QRK: {rep['qrk']}   ({rep['seconds']} s)")
     return rep, ts, (np.concatenate(consts) if consts else None)
 
@@ -840,12 +840,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("capture")
     p.add_argument("--fs", type=float, default=1e6)
-    p.add_argument("--sr", type=int, help="symbol rate noto (altrimenti stimato)")
+    p.add_argument("--sr", type=int, help="known symbol rate (otherwise estimated)")
     p.add_argument("--max-frames", type=int)
     p.add_argument("--iter", type=int, default=50)
-    p.add_argument("--ts", help="salva il TS ricevuto")
-    p.add_argument("--png", help="salva la costellazione (PNG 240x240)")
-    p.add_argument("--json", help="salva il rapporto")
+    p.add_argument("--ts", help="save the received TS")
+    p.add_argument("--png", help="save the constellation (PNG 240x240)")
+    p.add_argument("--json", help="save the report")
     a = p.parse_args()
     x = load_cs8(a.capture)
     rep, ts, const = receive(x, a.fs, a.sr, a.max_frames, a.iter)

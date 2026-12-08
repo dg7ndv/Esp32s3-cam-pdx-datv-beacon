@@ -63,80 +63,80 @@
 
 ## v1.2.0 — 06/11/2026
 
-- **Modo Parrot:** nelle pause del ciclo il beacon ascolta sulla propria frequenza (±200 kHz), riceve un DVB-S2 QPSK
-  fino a 500 kS, lo decodifica sul chip (ricevitore DVB-S2 in C: rilevamento, sincronismo, PL header, LDPC, TS, SDT),
-  legge il nominativo e risponde in aria con il rapporto (QSO, MER, margine D, RF in dBFS, SR, FEC, scarto) e un
-  riquadro con la costellazione ricevuta (o l'immagine, se H.264 Baseline). La risposta usa l'SR della stazione
-  ricevuta. Comandato dalla pagina web (sezione Parrot) e da seriale (`SET parrot/preply/pstab`, `PARROT...`). Provato
-  in aria con un Portsdown 4: 333 kS MER 18,6–20,1 dB, 500 kS MER 13,5 dB. Guida: `docs/PARROT_GUIDE.md` / `_it.md`.
-- **Schema del ciclo** nella pagina web (11 lingue): TX / ascolto / pausa in scala, passi di un QSO, percentuali e
-  istruzioni per il corrispondente; si aggiorna mentre si modificano i campi.
-- **LED a semaforo:** verde = ricezione, giallo = standby, rosso lampeggiante = TX (più veloce a livello più alto);
-  verde veloce = nominativo acquisito dal Parrot; giallo lento = impostazioni applicate/salvate; breve verde veloce =
-  comando dalla seriale o dal web.
-- **Modi dal vivo in 16:9** (camera, PiP, immagine, risposta del Parrot: H.264 320x180, fascia centrale delle sorgenti
-  320x240); l'immagine caricata dal web viene adattata a 16:9. Fondi dei testi in sovrimpressione trasparenti al 50%.
-- **Camera ribaltabile** in orizzontale e in verticale (pagina web, `SET camh/camv`).
-- **Dopo ogni TX o stop la scheda si riavvia in configurazione** (radio pulita): prima l'access point dopo uno stop
-  poteva non accettare la password. Pulsante di STOP: BOOT = GPIO0 (anche un pulsante esterno verso GND).
-- Titolo della pagina "ESP32-S3_CAM_PDX_DATV_BEACON" con il nominativo del beacon sotto; il telefono collegato
-  all'access point annulla la partenza automatica.
-- Configurazione v6: le impostazioni della v1.1.0 vengono convertite da sole (Parrot spento).
-- **Aggiornamento corretto:** il file di aggiornamento ora contiene solo il firmware e si scrive a `0x10000`
-  (`..._app_0x10000.bin`); l'installatore dal browser scrive le parti separate. Correzione: nelle v1.0.0 / v1.1.0
-  `..._app_only.bin` scritto a `0x0` (e l'installatore dal browser) cancellava le impostazioni, al contrario di quanto
-  scritto nelle note. Note di rilascio: `docs/RELEASE_v1.2.0.md`.
+- **Parrot mode:** in the pauses of the cycle the beacon listens on its own frequency (±200 kHz), receives a DVB-S2 QPSK
+  up to 500 kS, decodes it on the chip (DVB-S2 receiver in C: detection, synchronization, PL header, LDPC, TS, SDT),
+  reads the callsign and replies on the air with the report (QSO, MER, margin D, RF in dBFS, SR, FEC, offset) and a
+  box with the received constellation (or the picture, if H.264 Baseline). The reply uses the SR of the station
+  received. Controlled from the web page (Parrot section) and from the serial port (`SET parrot/preply/pstab`, `PARROT...`). Tested
+  on air with a Portsdown 4: 333 kS MER 18.6–20.1 dB, 500 kS MER 13.5 dB. Guide: `docs/PARROT_GUIDE.md` / `_it.md`.
+- **Cycle diagram** in the web page (11 languages): TX / listening / pause to scale, steps of a QSO, percentages and
+  instructions for the correspondent; it updates while the fields are being edited.
+- **Traffic-light LED:** green = reception, yellow = standby, blinking red = TX (faster at a higher level);
+  fast green = callsign acquired by the Parrot; slow yellow = settings applied/saved; short fast green =
+  command from the serial port or the web.
+- **Live modes in 16:9** (camera, PiP, image, Parrot reply: H.264 320x180, central strip of the 320x240
+  sources); the image uploaded from the web is adapted to 16:9. Overlay text backgrounds 50% transparent.
+- **Camera flippable** horizontally and vertically (web page, `SET camh/camv`).
+- **After every TX or stop the board restarts into configuration** (clean radio): before, the access point after a stop
+  might not accept the password. STOP button: BOOT = GPIO0 (also an external button to GND).
+- Page title "ESP32-S3_CAM_PDX_DATV_BEACON" with the callsign of the beacon below; a phone connected
+  to the access point cancels the automatic start.
+- Configuration v6: the settings of v1.1.0 are converted by themselves (Parrot off).
+- **Corrected update:** the update file now contains only the firmware and is written at `0x10000`
+  (`..._app_0x10000.bin`); the browser installer writes the separate parts. Correction: in v1.0.0 / v1.1.0
+  `..._app_only.bin` written at `0x0` (and the browser installer) erased the settings, contrary to what was
+  written in the notes. Release notes: `docs/RELEASE_v1.2.0.md`.
 
 ## v1.1.0 — 01/11/2026
 
-- **Symbol rate selezionabile:** 125, 250, 333, 500, 1000 kS (`SET sr`, menu nella pagina web, `ESPLAY ... 500k`).
-  500 kS con tutti i modi; 1000 kS solo con il monoscopio standard: camera, PiP e immagine passano da soli al
-  monoscopio (il buffer dei simboli è più corto della codifica di un fotogramma H.264). SR in sovrimpressione.
-  Prove in aria: `docs/TEST_SR_20261101.md` (MER 25 a 500 e 1000 kS, PiP fluido a 500 kS).
-- **QTH locator** (Maidenhead, 4 o 6 caratteri): campo nella pagina web e `SET loc`; in sovrimpressione accanto alla
-  frequenza e nel fornitore della SDT ("BEACON 2375.000 MHz JN80PS"), quindi visibile anche con il monoscopio standard.
-- **Livello con cursore** da −40 a −5 dB (anche il firmware rifiuta valori sopra −5 dB, dove inizia la compressione);
-  campi della correzione DC con la tastiera completa (il segno meno ora si digita anche dall'iPhone).
-- **Temperatura del chip nel registro** alla fine di ogni segmento del beacon ("BEACON TX OFF ... TEMP 55.3 C").
-- **Monoscopi senza SR nell'immagine** (validi a ogni SR): standard e Halloween rigenerati.
-- **Installazione:** pagina dal browser (GitHub Pages, ESP Web Tools), pacchetto Windows con `esptool.exe` e script a
-  doppio clic, guida `docs/INSTALL.md` / `INSTALL_it.md`; foto della scheda e confronto ESP32-C3 / S3.
-- Configurazione salvata compatibile: le impostazioni della v1.0.0 vengono convertite da sole (SR 333 kS, nessun
-  locatore).
+- **Selectable symbol rate:** 125, 250, 333, 500, 1000 kS (`SET sr`, menu in the web page, `ESPLAY ... 500k`).
+  500 kS with all the modes; 1000 kS only with the standard test card: camera, PiP and image switch by themselves to the
+  test card (the symbol buffer is shorter than the encoding of an H.264 frame). SR in the overlay.
+  On-air tests: `docs/TEST_SR_20261101.md` (MER 25 at 500 and 1000 kS, smooth PiP at 500 kS).
+- **QTH locator** (Maidenhead, 4 or 6 characters): field in the web page and `SET loc`; in the overlay next to the
+  frequency and in the provider of the SDT ("BEACON 2375.000 MHz JN80PS"), hence visible also with the standard test card.
+- **Level slider** from −40 to −5 dB (the firmware also rejects values above −5 dB, where compression starts);
+  DC correction fields with the full keyboard (the minus sign can now be typed from the iPhone too).
+- **Chip temperature in the log** at the end of every beacon segment ("BEACON TX OFF ... TEMP 55.3 C").
+- **Test cards without SR in the picture** (valid at every SR): standard and Halloween regenerated.
+- **Installation:** page from the browser (GitHub Pages, ESP Web Tools), Windows package with `esptool.exe` and double-click
+  scripts, guide `docs/INSTALL.md` / `INSTALL_it.md`; photo of the board and ESP32-C3 / S3 comparison.
+- Compatible saved configuration: the settings of v1.0.0 are converted by themselves (SR 333 kS, no
+  locator).
 
-Prova termica: circa 20 minuti di ciclo continuo a 1000 kS, −7 dB, senza dissipatore: chip a 55 °C (42 °C a riposo).
+Thermal test: about 20 minutes of continuous cycle at 1000 kS, −7 dB, without heatsink: chip at 55 °C (42 °C at rest).
 
-## v1.0.0 — 31/10/2026 (prima pubblicazione)
+## v1.0.0 — 31/10/2026 (first publication)
 
-Prima versione pubblica di **ESP32-S3-CAM_PDX DATV Beacon**.
+First public version of **ESP32-S3-CAM_PDX DATV Beacon**.
 
-- **Modulatore:** trasmettitore Wi-Fi dell'ESP32-S3 usato come modulatore I/Q, QPSK con filtro RRC 0,35 a 333 kS/s,
-  2300–2450 MHz, livello di uscita in dB (0 dB = massimo, lineare fino a circa −6 dB).
-- **DVB-S2** sull'ESP (ETSI EN 302 307-1): BBFRAME, BCH, LDPC, framing PL, pilot, scrambling; tutti i FEC QPSK da 1/2
-  a 9/10, frame normali e corti; identico bit per bit al codificatore di riferimento in Python (42/42 casi).
-- **Multiplexer MPEG-TS** sull'ESP: PAT/PMT/SDT, PCR dedicato, PTS sempre crescenti, bitrate costante; flusso continuo tra
-  i segmenti del beacon (il ricevitore cambia programma da solo).
-- **Video:** monoscopio standard H.265 640x360 con tono AAC; camera dal vivo H.264 320x240; camera in PiP sul monoscopio;
-  monoscopio con dati in tempo reale; monoscopi personalizzati (immagine dal telefono o dal PC, video preparato con
-  `tools/make_es.py`, anche con musica propria); monoscopio di Halloween con musica originale.
-- **Transverter:** uscita come IF verso un mixer esterno; frequenza finale in sovrimpressione, nella SDT e nella pagina
-  web; spettro invertito compensato.
-- **Beacon autonomo:** ciclo monoscopio / camera / pausa, partenza automatica all'accensione, configurazione in NVS.
-- **Configurazione:** pagina web dal telefono (access point a TX ferma) in 11 lingue; comandi sulla seriale.
-- **LED RGB di stato:** blu in configurazione, colore di "calore" proporzionale al livello in trasmissione; normale,
-  al minimo o spento (alimentazione a batteria / pannello).
-- **Telemetria:** temperatura del chip, tempo di accensione e ciclo in sovrimpressione (modi dal vivo, da menu);
-  temperatura anche nella pagina web e sulla seriale.
-- **Strumenti PC:** monoscopi, sfondi, Halloween, caricamento via COM, cattura e analisi del TS, PDF della documentazione.
+- **Modulator:** Wi-Fi transmitter of the ESP32-S3 used as an I/Q modulator, QPSK with RRC 0.35 filter at 333 kS/s,
+  2300–2450 MHz, output level in dB (0 dB = maximum, linear up to about −6 dB).
+- **DVB-S2** on the ESP (ETSI EN 302 307-1): BBFRAME, BCH, LDPC, PL framing, pilots, scrambling; all the QPSK FECs from 1/2
+  to 9/10, normal and short frames; bit-for-bit identical to the Python reference encoder (42/42 cases).
+- **MPEG-TS multiplexer** on the ESP: PAT/PMT/SDT, dedicated PCR, always increasing PTS, constant bitrate; continuous stream between
+  the beacon segments (the receiver changes program by itself).
+- **Video:** standard H.265 640x360 test card with AAC tone; live H.264 320x240 camera; camera in PiP on the test card;
+  test card with real-time data; custom test cards (image from the phone or the PC, video prepared with
+  `tools/make_es.py`, also with your own music); Halloween test card with original music.
+- **Transverter:** output as IF towards an external mixer; final frequency in the overlay, in the SDT and in the web
+  page; inverted spectrum compensated.
+- **Autonomous beacon:** test card / camera / pause cycle, automatic start at power-on, configuration in NVS.
+- **Configuration:** web page from the phone (access point when TX is stopped) in 11 languages; serial commands.
+- **RGB status LED:** blue in configuration, "heat" colour proportional to the level during transmission; normal,
+  minimum or off (battery / panel power).
+- **Telemetry:** chip temperature, uptime and cycle in the overlay (live modes, from the menu);
+  temperature also in the web page and on the serial port.
+- **PC tools:** test cards, backgrounds, Halloween, upload via COM, TS capture and analysis, PDF of the documentation.
 
-Prove in aria con Portsdown 4 e Minitiouner: MER 23–27 dB; prova di linearità su 10 livelli
-(`docs/TEST_MER_20261030.md`); prova continua di 20 minuti (9 cicli Halloween / PiP / pausa): buffer dei simboli mai
-vuoto, 5513 fotogrammi della camera, nessuno perso, nessun PES in ritardo.
+On-air tests with Portsdown 4 and Minitiouner: MER 23–27 dB; linearity test on 10 levels
+(`docs/TEST_MER_20261030.md`); continuous test of 20 minutes (9 Halloween / PiP / pause cycles): symbol buffer never
+empty, 5513 camera frames, none lost, no late PES.
 
-Limiti noti: circa 1 fotogramma H.264 su 100 non decodificabile nei modi PiP e immagine fissa (encoder software
-esp_h264; il flusso TS è integro); symbol rate collaudato solo 333 kS; potenza in dBm non ancora tarata.
+Known limitations: about 1 H.264 frame in 100 cannot be decoded in the PiP and still-image modes (software encoder
+esp_h264; the TS stream is intact); symbol rate tested only at 333 kS; power in dBm not yet calibrated.
 
-## Sviluppo (29–30/10/2026)
+## Development (29–30/10/2026)
 
-Versioni interne RF0001…RF0008: dalla prima portante sul DAC del Wi-Fi alla catena DVB-S2 completa sull'ESP, camera,
-PiP, monoscopi personalizzati, pagina web multilingue e transverter. Dettagli nella storia git.
+Internal versions RF0001…RF0008: from the first carrier on the Wi-Fi DAC to the complete DVB-S2 chain on the ESP, camera,
+PiP, custom test cards, multilingual web page and transverter. Details in the git history.

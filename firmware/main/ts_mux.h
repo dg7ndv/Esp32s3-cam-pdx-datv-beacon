@@ -1,12 +1,12 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Multiplexer MPEG-TS sull'ESP (fase C2): un programma, PAT/PMT/SDT, PCR su un PID dedicato, PES video e audio con
- * timestamp sempre crescenti, CBR al bitrate del MODCOD (pacchetti nulli). Sorgente: flussi elementari "PDXES001"
- * (tools/make_es.py) ripetuti in loop aggiungendo a ogni giro la durata del loop. */
+ * MPEG-TS multiplexer on the ESP (phase C2): one program, PAT/PMT/SDT, PCR on a dedicated PID, video and audio PES with
+ * always increasing timestamps, CBR at the bitrate of the MODCOD (null packets). Source: "PDXES001" elementary streams
+ * (tools/make_es.py) repeated in a loop, adding the loop duration at every turn. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
-#define PDX_ES_OFFSET 0x600000u          /* file PDXES001 nella partizione "symbols" */
+#define PDX_ES_OFFSET 0x600000u          /* PDXES001 file in the "symbols" partition */
 
 typedef struct {
     char magic[8];
@@ -20,12 +20,12 @@ typedef struct {
 } pdx_es_unit_t;
 
 typedef struct {
-    const uint8_t *data;                 /* file mappato */
+    const uint8_t *data;                 /* mapped file */
     const pdx_es_header_t *hdr;
     const pdx_es_unit_t *units;
-    uint32_t loop;                       /* giri completati del loop di questo flusso */
-    uint32_t next;                       /* prossima unità di questo tipo */
-    /* PES in corso */
+    uint32_t loop;                       /* completed turns of the loop of this stream */
+    uint32_t next;                       /* next unit of this type */
+    /* PES in progress */
     uint8_t ph[14];
     uint32_t ph_len, ph_pos;
     const uint8_t *pl;
@@ -43,9 +43,9 @@ typedef struct {
 #define PDX_MUX_PCR_LOW_S 0.1
 
 typedef struct {
-    uint8_t *buf;                        /* fornito dal chiamante, resta valido finché il PES non è stato inviato */
+    uint8_t *buf;                        /* provided by the caller, stays valid until the PES has been sent */
     uint32_t len;
-    uint64_t pts;                        /* 90 kHz, assoluto */
+    uint64_t pts;                        /* 90 kHz, absolute */
 } pdx_vq_entry_t;
 
 typedef struct {
@@ -60,11 +60,11 @@ typedef struct {
     pdx_vq_entry_t vq[PDX_VQ_LEN];
     volatile uint32_t vq_r, vq_w;
     bool vq_sending;
-    uint64_t n;                          /* pacchetti emessi */
-    uint64_t pts_base;                   /* 90 kHz: tempo di presentazione dell'inizio del primo giro */
-    uint64_t next_psi, next_sdt, next_pcr;   /* in pacchetti */
+    uint64_t n;                          /* packets emitted */
+    uint64_t pts_base;                   /* 90 kHz: presentation time of the start of the first turn */
+    uint64_t next_psi, next_sdt, next_pcr;   /* in packets */
     uint8_t cc[5];                       /* PAT, PMT, SDT, video, audio */
-    uint8_t psi_pending;                 /* 1 = PMT da inviare dopo la PAT */
+    uint8_t psi_pending;                 /* 1 = PMT to be sent after the PAT */
     char service[24], provider[40];
     const pdx_es_header_t *es;
     pdx_es_cursor_t v, a;

@@ -1,9 +1,9 @@
 # Beacon DATV IZ7PDX
 
-# riferimenti di terze parti (non ridistribuibili: PDF ETSI, ESP32-DATV-SA con licenza PolyForm Noncommercial)
+# third-party references (not redistributable: ETSI PDF, ESP32-DATV-SA with PolyForm Noncommercial licence)
 ref/
 
-# firmware ESP-IDF: build, componenti scaricati, configurazione generata
+# ESP-IDF firmware: build, downloaded components, generated configuration
 firmware/build/
 firmware/build_*/
 firmware/managed_components/
@@ -14,28 +14,28 @@ firmware/sdkconfig.v4cfg*
 firmware/sdkconfig.bis*
 firmware/*.log
 
-# prova hardware PlatformIO
+# PlatformIO hardware test
 hwtest/.pio/
 hwtest/.vscode/
 
-# strumenti PC
+# PC tools
 tools/.venv/
 tools/out/
 __pycache__/
 *.pyc
 
-# sistema
+# system
 .DS_Store
 Thumbs.db
 
-# video e immagini personali (non nel repository)
+# personal videos and images (not in the repository)
 /media/
 
-# prova iniziale della scheda (PlatformIO / Arduino), solo locale
+# initial test of the board (PlatformIO / Arduino), local only
 /hwtest/
 
-# file della release (allegati su GitHub, non nel repository)
+# release files (attached on GitHub, not in the repository)
 /release/
 
-# catture di prova del modo PARROT
+# test captures of the PARROT mode
 tools/parrot/out/

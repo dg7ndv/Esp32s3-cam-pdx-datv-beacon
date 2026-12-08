@@ -1,7 +1,7 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Prova di fattibilità della diretta (nessuna RF): cattura YUV422 dalla OV3660 e codifica H.264 software, su un task del
- * core 1 (nel beacon il core 0 è occupato dal modulatore). Pin della camera: schema Freenove / diymore ESP32-S3-CAM.
- * D0 (GPIO11) sulla scheda di prova è interrotto: in YUV si perde solo il bit meno significativo. */
+ * Feasibility test of the live video (no RF): captures YUV422 from the OV3660 and encodes H.264 in software, on a task of
+ * core 1 (in the beacon core 0 is busy with the modulator). Camera pins: Freenove / diymore ESP32-S3-CAM layout.
+ * D0 (GPIO11) on the test board is broken: in YUV only the least significant bit is lost. */
 #include "cam_bench.h"
 
 #include <stdio.h>
@@ -43,13 +43,13 @@ static void bench_task(void *arg)
     const framesize_t size = j->w <= 320 ? FRAMESIZE_QVGA : FRAMESIZE_VGA;
     const int src_w = j->w <= 320 ? 320 : 640, src_h = j->w <= 320 ? 240 : 480;
     if (j->w != src_w || j->h > src_h || (j->h & 15)) {
-        printf("ERR risoluzione: larghezza 320 o 640, altezza multipla di 16 fino a %d\n", src_h);
+        printf("ERR resolution: width 320 or 640, height a multiple of 16 up to %d\n", src_h);
         goto out;
     }
     esp_err_t e = cam_start(size);
     if (e != ESP_OK) { printf("ERR camera 0x%x\n", e); goto out; }
     sensor_t *s = esp_camera_sensor_get();
-    printf("camera PID 0x%04X, sorgente %dx%d YUV422, codifica %dx%d (ritaglio centrale)\n", s ? s->id.PID : 0, src_w, src_h,
+    printf("camera PID 0x%04X, source %dx%d YUV422, encoding %dx%d (central crop)\n", s ? s->id.PID : 0, src_w, src_h,
            j->w, j->h);
 
     esp_h264_enc_cfg_sw_t cfg = {
@@ -65,9 +65,9 @@ static void bench_task(void *arg)
     }
     const uint32_t out_cap = (uint32_t)(j->w * j->h);
     uint8_t *out_buf = heap_caps_aligned_alloc(16, out_cap, MALLOC_CAP_SPIRAM);
-    if (!out_buf) { printf("ERR memoria\n"); goto close; }
+    if (!out_buf) { printf("ERR memory\n"); goto close; }
 
-    for (int k = 0; k < 5; k++) { camera_fb_t *fb = esp_camera_fb_get(); if (fb) esp_camera_fb_return(fb); }  /* esposizione */
+    for (int k = 0; k < 5; k++) { camera_fb_t *fb = esp_camera_fb_get(); if (fb) esp_camera_fb_return(fb); }  /* exposure */
     int64_t t_cap = 0, t_enc = 0, t_max = 0;
     uint64_t bytes = 0;
     int nidr = 0, ok = 0;
@@ -75,7 +75,7 @@ static void bench_task(void *arg)
     for (int f = 0; f < j->frames; f++) {
         const int64_t a = esp_timer_get_time();
         camera_fb_t *fb = esp_camera_fb_get();
-        if (!fb) { printf("ERR fotogramma %d mancante\n", f); break; }
+        if (!fb) { printf("ERR frame %d missing\n", f); break; }
         const int64_t b = esp_timer_get_time();
         const int y0 = (src_h - j->h) / 2;
         esp_h264_enc_in_frame_t in = {.raw_data = {.buffer = fb->buf + (size_t)y0 * src_w * 2,
@@ -85,7 +85,7 @@ static void bench_task(void *arg)
         const esp_h264_err_t r = esp_h264_enc_process(enc, &in, &out);
         const int64_t c = esp_timer_get_time();
         esp_camera_fb_return(fb);
-        if (r != ESP_H264_ERR_OK) { printf("ERR codifica fotogramma %d: %d\n", f, r); break; }
+        if (r != ESP_H264_ERR_OK) { printf("ERR encoding frame %d: %d\n", f, r); break; }
         t_cap += b - a;
         t_enc += c - b;
         if (c - b > t_max) t_max = c - b;
@@ -95,11 +95,11 @@ static void bench_task(void *arg)
     }
     const double secs = (esp_timer_get_time() - t0) / 1e6;
     if (ok) {
-        printf("OK %dx%d: %d fotogrammi in %.2f s = %.1f fps reali; codifica media %.1f ms (max %.1f ms) -> max %.1f fps; "
-               "cattura media %.1f ms; %.0f kbit/s a %d fps (obiettivo %d), %d immagini I/IDR\n",
+        printf("OK %dx%d: %d frames in %.2f s = %.1f real fps; average encoding %.1f ms (max %.1f ms) -> max %.1f fps; "
+               "average capture %.1f ms; %.0f kbit/s at %d fps (target %d), %d I/IDR pictures\n",
                j->w, j->h, ok, secs, ok / secs, t_enc / 1000.0 / ok, t_max / 1000.0, 1e6 * ok / (double)t_enc,
                t_cap / 1000.0 / ok, bytes * 8.0 * j->fps / ok / 1000.0, j->fps, j->kbps, nidr);
-        printf("    memoria libera: interna %u KB, PSRAM %u KB\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >> 10),
+        printf("    free memory: internal %u KB, PSRAM %u KB\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >> 10),
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >> 10));
         j->result = ok == j->frames ? 0 : -1;
     }
@@ -116,10 +116,10 @@ out:
 int pdx_cam_bench(int w, int h, int frames, int kbps, int fps)
 {
     bench_job_t j = {.w = w, .h = h, .frames = frames, .kbps = kbps, .fps = fps, .done = xSemaphoreCreateBinary()};
-    /* openh264 vuole uno stack ampio: in PSRAM, la RAM interna serve al DMA della camera */
+    /* openh264 needs a large stack: in PSRAM, the internal RAM is needed for the camera DMA */
     xTaskCreatePinnedToCoreWithCaps(bench_task, "cam_bench", 16384, &j, 5, NULL, 1, MALLOC_CAP_SPIRAM);
     xSemaphoreTake(j.done, portMAX_DELAY);
-    vTaskDelay(pdMS_TO_TICKS(50));                 /* il task si cancella da solo */
+    vTaskDelay(pdMS_TO_TICKS(50));                 /* the task deletes itself */
     vSemaphoreDelete(j.done);
     return j.result;
 }

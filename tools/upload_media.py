@@ -1,12 +1,12 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - carica un monoscopio personalizzato sulla scheda via porta seriale (COM).
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - uploads a custom test card to the board via the serial port (COM).
 
-  python upload_media.py COM3 VIDEO out/mio_es.bin      video preparato con make_es.py --video / --image
-  python upload_media.py COM3 IMAGE foto.jpg            immagine qualsiasi (convertita qui a 16:9, 320x180) o .bin di make_bg.py
-  python upload_media.py COM3 ERASE VIDEO|IMAGE         cancella il file personalizzato
+  python upload_media.py COM3 VIDEO out/my_es.bin      video prepared with make_es.py --video / --image
+  python upload_media.py COM3 IMAGE photo.jpg           any image (converted here to 16:9, 320x180) or .bin of make_bg.py
+  python upload_media.py COM3 ERASE VIDEO|IMAGE        erases the custom file
 
-Il firmware accetta scritture solo nelle aree personalizzate: il monoscopio standard non si può sovrascrivere né
-cancellare. Protocollo: "MEDIAW <tipo> <byte> <crc32>", la scheda risponde READY, poi blocchi da 2048 byte ciascuno
-confermato con "ACK <byte ricevuti>", infine "OK caricato: ..." oppure "ERR ...". La TX dev'essere ferma.
+The firmware accepts writes only in the custom areas: the standard test card can be neither overwritten nor
+erased. Protocol: "MEDIAW <type> <bytes> <crc32>", the board replies READY, then blocks of 2048 bytes each
+confirmed with "ACK <bytes received>", finally "OK loaded: ..." or "ERR ...". The TX must be stopped.
 """
 import sys
 import time
@@ -28,13 +28,13 @@ def wait_line(p: serial.Serial, prefixes, timeout: float) -> str:
     global _buf
     end = time.time() + timeout
     while True:
-        while b"\n" in _buf:                  # più righe possono arrivare in una sola lettura
+        while b"\n" in _buf:                  # several lines may arrive in a single read
             line, _buf = _buf.split(b"\n", 1)
             s = line.decode("utf-8", "replace").strip()
             if s.startswith(prefixes):
                 return s
         if time.time() > end:
-            raise SystemExit("nessuna risposta dalla scheda")
+            raise SystemExit("no reply from the board")
         _buf += p.read(256)
 
 
@@ -44,7 +44,7 @@ def main():
     port, kind, arg = sys.argv[1], sys.argv[2].upper(), sys.argv[3]
     p = serial.Serial()
     p.port, p.baudrate, p.timeout = port, 115200, 0.2
-    p.dtr = p.rts = False                     # niente reset della scheda all'apertura
+    p.dtr = p.rts = False                     # no reset of the board on opening
     p.open()
     time.sleep(0.2)
     p.reset_input_buffer()
@@ -53,13 +53,13 @@ def main():
         print(wait_line(p, ("OK", "ERR"), 10))
         return
     if kind not in ("VIDEO", "IMAGE"):
-        raise SystemExit("tipo VIDEO, IMAGE o ERASE")
+        raise SystemExit("type VIDEO, IMAGE or ERASE")
     path = Path(arg)
     data = path.read_bytes()
     if kind == "IMAGE" and data[:8] != b"PDXIMG01":
         data = make_bg.build(str(path), path.stem)
     if kind == "VIDEO" and data[:8] != b"PDXES001":
-        raise SystemExit("il video va prima preparato con make_es.py (file PDXES001)")
+        raise SystemExit("the video must first be prepared with make_es.py (PDXES001 file)")
     p.write(f"MEDIAW {kind} {len(data)} {zlib.crc32(data):08x}\n".encode())
     r = wait_line(p, ("READY", "ERR"), 10)
     if r.startswith("ERR"):

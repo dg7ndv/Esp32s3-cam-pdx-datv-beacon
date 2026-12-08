@@ -1,246 +1,246 @@
-# ESP32-S3-CAM_PDX DATV Beacon — il progetto
+# ESP32-S3-CAM_PDX DATV Beacon — the project
 
-**Luigi D'Arcangelo, IZ7PDX** (iz7pdx@gmail.com) — ottobre 2026 — licenza GPL-3.0
+**Luigi D'Arcangelo, IZ7PDX** (iz7pdx@gmail.com) — October 2026 — GPL-3.0 licence
 
-Un beacon di televisione digitale amatoriale **DVB-S2** per la banda dei **13 cm (2300–2450 MHz)** realizzato con una sola
-scheda ESP32-S3 con camera, che costa poche decine di euro. La scheda codifica il video, costruisce il flusso MPEG-TS,
-calcola la codifica DVB-S2 secondo la norma ETSI e genera il segnale QPSK in radiofrequenza con il proprio trasmettitore
-Wi-Fi, usato come modulatore I/Q. Non servono SDR, PC né Raspberry: basta alimentarla e collegare un'antenna (e, per l'uso
-in aria, un filtro e se serve un amplificatore). Con un mixer esterno lo stesso segnale fa da frequenza intermedia per
-qualsiasi altra banda.
+An amateur digital television **DVB-S2** beacon for the **13 cm band (2300–2450 MHz)** built with a single ESP32-S3
+board with camera, which costs a few tens of euros. The board encodes the video, builds the MPEG-TS stream,
+computes the DVB-S2 coding according to the ETSI standard and generates the QPSK signal in radio frequency with its own
+Wi-Fi transmitter, used as an I/Q modulator. No SDR, PC or Raspberry is needed: just power it and connect an antenna (and, for
+on-air use, a filter and, if needed, an amplifier). With an external mixer the same signal serves as the intermediate frequency for
+any other band.
 
-![Ricezione del monoscopio con il Portsdown 4 (−9,6 dB, MER 26 dB)](img/test_mer_20261030/05_m9.6dB_MER26.0.jpg)
+![Reception of the test card with the Portsdown 4 (−9.6 dB, MER 26 dB)](img/test_mer_20261030/05_m9.6dB_MER26.0.jpg)
 
-## In sintesi
+## In brief
 
 | | |
 |---|---|
-| Standard | DVB-S2 (ETSI EN 302 307-1 V1.4.1), QPSK, frame normali o corti, pilot, FEC da 1/2 a 9/10 |
-| Symbol rate collaudato | **333 kS/s** (banda occupata circa 450 kHz) |
-| Frequenza | 2300–2450 MHz, impostabile al kHz (standard del beacon: **2375,000 MHz**) |
-| Altre bande | uscita come **IF** verso un mixer esterno: oscillatore locale e frequenza finale impostabili, spettro invertito compensato |
-| Video | monoscopio H.265 640x360 25 fps precodificato; **camera dal vivo H.264 320x240** (5–7 fps, 9 fps in PiP) |
-| Audio | AAC mono 32 kbit/s (tono di identificazione da 1 kHz) |
-| Modi | monoscopio standard, monoscopio con dati in tempo reale, video o immagine personalizzati, camera a pieno schermo, camera in **PiP** sul monoscopio |
-| Controllo | pagina web dal telefono (access point a TX ferma) in 11 lingue, seriale, partenza automatica all'accensione |
-| Qualità in ricezione | **MER 23–27 dB** con Portsdown 4 + Minitiouner (prove indoor a 4 m) |
-| Hardware | ESP32-S3 N16R8 con camera OV3660 (diymore ESP32-S3-CAM, disposizione Freenove) |
+| Standard | DVB-S2 (ETSI EN 302 307-1 V1.4.1), QPSK, normal or short frames, pilots, FEC from 1/2 to 9/10 |
+| Tested symbol rate | **333 kS/s** (occupied bandwidth about 450 kHz) |
+| Frequency | 2300–2450 MHz, settable to the kHz (beacon standard: **2375.000 MHz**) |
+| Other bands | output as **IF** towards an external mixer: local oscillator and final frequency settable, inverted spectrum compensated |
+| Video | precoded H.265 640x360 25 fps test card; **live H.264 320x240 camera** (5–7 fps, 9 fps in PiP) |
+| Audio | AAC mono 32 kbit/s (1 kHz identification tone) |
+| Modes | standard test card, test card with real-time data, custom video or image, full-screen camera, camera in **PiP** on the test card |
+| Control | web page from the phone (access point when TX is stopped) in 11 languages, serial port, automatic start at power-on |
+| Reception quality | **MER 23–27 dB** with Portsdown 4 + Minitiouner (indoor tests at 4 m) |
+| Hardware | ESP32-S3 N16R8 with OV3660 camera (diymore ESP32-S3-CAM, Freenove layout) |
 
-## Perché l'ESP32-S3 con camera
+## Why the ESP32-S3 with camera
 
-La scelta della scheda è il cuore del progetto: ogni funzione del beacon trova posto in un componente che già c'è.
+The choice of the board is the heart of the project: every function of the beacon finds its place in a component that is already there.
 
-- **Il trasmettitore è già a bordo.** La radio Wi-Fi a 2,4 GHz dell'ESP32-S3 ha un oscillatore locale che si sintonizza
-  anche fuori dai canali Wi-Fi, dentro la banda radioamatoriale dei 13 cm, e un convertitore digitale-analogico I/Q che il
-  firmware può pilotare direttamente. La parte RF più difficile di un trasmettitore DATV è quindi già sulla scheda.
-- **Due core a 240 MHz.** Uno genera i campioni del segnale con tempi al ciclo di clock, l'altro calcola tutto il resto:
-  video, multiplexer, codifica DVB-S2: una separazione dei compiti rara a questo prezzo.
-- **8 MB di PSRAM e 16 MB di flash** (versione N16R8): spazio per le immagini della camera, i buffer dell'encoder e,
-  in flash, il monoscopio, un video personalizzato fino a 3 MB e le immagini.
-- **La camera è sulla stessa scheda.** Il modulo OV3660 (3 MP) collegato al bus camera del chip fornisce immagini YUV
-  che l'encoder H.264 software di Espressif comprime direttamente sull'ESP.
-- **Wi-Fi anche per configurare.** Quando non trasmette, la stessa radio diventa un access point con la pagina di
-  configurazione: dal telefono si cambiano frequenza, modi e immagini senza cavi.
-- **Costo, consumo, dimensioni.** Una scheda da poche decine di euro, alimentata da USB, piccola abbastanza da stare in un
-  contenitore stagno sul traliccio insieme a filtro e amplificatore.
+- **The transmitter is already on board.** The 2.4 GHz Wi-Fi radio of the ESP32-S3 has a local oscillator that can be tuned
+  also outside the Wi-Fi channels, inside the 13 cm amateur band, and an I/Q digital-to-analog converter that the
+  firmware can drive directly. The hardest RF part of a DATV transmitter is therefore already on the board.
+- **Two cores at 240 MHz.** One generates the samples of the signal with timing down to the clock cycle, the other computes everything else:
+  video, multiplexer, DVB-S2 coding: a division of tasks that is rare at this price.
+- **8 MB of PSRAM and 16 MB of flash** (N16R8 version): room for the camera images, the encoder buffers and,
+  in flash, the test card, a custom video of up to 3 MB and the images.
+- **The camera is on the same board.** The OV3660 module (3 MP) connected to the camera bus of the chip provides YUV images
+  that the Espressif software H.264 encoder compresses directly on the ESP.
+- **Wi-Fi for configuration too.** When it is not transmitting, the same radio becomes an access point with the
+  configuration page: from the phone you change frequency, modes and images without cables.
+- **Cost, consumption, size.** A board of a few tens of euros, powered by USB, small enough to fit in a
+  waterproof box on the mast together with filter and amplifier.
 
-La scheda usata è la **diymore ESP32-S3-CAM N16R8** (modulo ESP32-S3-WROOM-1 N16R8, camera OV3660, slot microSD, USB-C
-nativa e porta seriale TTL con CH340, connettore IPEX per l'antenna esterna), con la stessa disposizione dei pin della
-**Freenove ESP32-S3-WROOM CAM**: il firmware funziona con entrambe e, cambiando pochi pin, con le schede ESP32-S3 con camera
-più diffuse.
+The board used is the **diymore ESP32-S3-CAM N16R8** (ESP32-S3-WROOM-1 N16R8 module, OV3660 camera, microSD slot, native
+USB-C and TTL serial port with CH340, IPEX connector for the external antenna), with the same pin layout as the
+**Freenove ESP32-S3-WROOM CAM**: the firmware works with both and, by changing a few pins, with the most common
+ESP32-S3 boards with camera.
 
-## A chi serve: il mondo radioamatoriale
+## Who it is for: the amateur radio world
 
-- **Beacon di propagazione e di riferimento sui 13 cm.** Un segnale DVB-S2 continuo e identificato (QRZ in video e nel
-  nome del servizio) permette di verificare antenne, preamplificatori, ricevitori e percorsi radio: la MER letta dal
-  ricevitore è una misura immediata della qualità del collegamento.
-- **Ingresso alla DATV a costo minimo.** Chi ha un ricevitore come il Minitiouner o il Portsdown può avere un trasmettitore
-  completo, con camera, al prezzo di una scheda di sviluppo.
-- **Didattica e sperimentazione.** Il codice mostra passo per passo una catena DVB-S2 completa — dal pacchetto TS al
-  simbolo QPSK — scritta da zero e verificata bit per bit: un riferimento per corsi, sezioni ARI e gruppi DATV.
-- **Ponti e reti ATV.** Un trasmettitore autonomo, configurabile da telefono e con partenza automatica, è adatto come
-  sorgente di prova o di identificazione per ponti DATV e postazioni remote.
-- **Eventi e attività in portatile.** Camera dal vivo e immagine personalizzata (logo di un contest, di una sezione, di
-  un'attivazione) si cambiano dal telefono sul posto.
-- **Base per altri progetti.** Il codificatore DVB-S2 e il multiplexer TS sono moduli separati, riutilizzabili su altre
-  piattaforme e con altri front-end RF (amplificatori, transverter).
+- **Propagation and reference beacon on 13 cm.** A continuous, identified DVB-S2 signal (callsign in the video and in the
+  service name) makes it possible to check antennas, preamplifiers, receivers and radio paths: the MER read by the
+  receiver is an immediate measure of the quality of the link.
+- **Entry into DATV at minimum cost.** Whoever has a receiver such as the Minitiouner or the Portsdown can have a complete
+  transmitter, with camera, at the price of a development board.
+- **Teaching and experimentation.** The code shows step by step a complete DVB-S2 chain — from the TS packet to the
+  QPSK symbol — written from scratch and verified bit by bit: a reference for courses, amateur radio club sections and DATV groups.
+- **Repeaters and ATV networks.** An autonomous transmitter, configurable from the phone and with automatic start, is suitable as a
+  test or identification source for DATV repeaters and remote stations.
+- **Events and portable activities.** Live camera and custom image (logo of a contest, of a club, of
+  an activation) can be changed from the phone on the spot.
+- **Base for other projects.** The DVB-S2 encoder and the TS multiplexer are separate modules, reusable on other
+  platforms and with other RF front-ends (amplifiers, transverters).
 
-## Come funziona
+## How it works
 
 ```
- CORE 1 (calcolo)
-   camera OV3660 ─► PiP + sovrimpressione ─► encoder H.264 ──┐
-   monoscopio H.265 / video personalizzato (flash) ──────────┤
-   tono AAC (flash) ─────────────────────────────────────────┤
+ CORE 1 (computation)
+   OV3660 camera ─► PiP + overlay ─► H.264 encoder ──────────┐
+   H.265 test card / custom video (flash) ───────────────────┤
+   AAC tone (flash) ─────────────────────────────────────────┤
                                                              ▼
-   multiplexer MPEG-TS (PAT, PMT, SDT, PCR, PES con PTS, bitrate costante)
+   MPEG-TS multiplexer (PAT, PMT, SDT, PCR, PES with PTS, constant bitrate)
                                                              ▼
    DVB-S2: BBFRAME + CRC-8 ─► scrambling ─► BCH ─► LDPC ─► QPSK
-           ─► PLHEADER, pilot, scrambling PL
+           ─► PLHEADER, pilots, PL scrambling
                                                              ▼
-   buffer circolare di simboli (circa 0,4 s)
+   circular buffer of symbols (about 0.4 s)
                                                              ▼
- CORE 0 (tempo reale, interrupt disattivati)
-   filtro RRC 0,35, 6 campioni/simbolo ─► DAC I/Q del Wi-Fi ─► mixer ─► PA ─► IPEX
+ CORE 0 (real time, interrupts disabled)
+   RRC filter 0.35, 6 samples/symbol ─► Wi-Fi I/Q DAC ─► mixer ─► PA ─► IPEX
 ```
 
-- **Modulatore.** Il core 0 calcola i campioni del segnale QPSK filtrato RRC (roll-off 0,35, 6 campioni per simbolo, circa
-  2 MS/s) con una tabella precalcolata, e li scrive nel DAC del Wi-Fi con scadenze contate al ciclo di clock. Durante la
-  trasmissione gli interrupt del core 0 sono disattivati: nessun ritardo esterno disturba il segnale.
-- **Codificatore DVB-S2.** Scritto da zero dalla norma: intestazione BBHEADER con CRC-8, scrambling del banda base,
-  codice BCH, codice LDPC con le tabelle della norma, mappatura QPSK, PLHEADER in π/2-BPSK, pilot e scrambling di livello
-  fisico con sequenze di Gold. Un PLFRAME (QPSK 3/4, frame normale con pilot) si calcola in circa 9 ms.
-- **Multiplexer TS.** Un programma con video, audio e PCR su PID separati, tabelle PAT/PMT/SDT, timestamp sempre
-  crescenti e bitrate costante pari a quello del MODCOD (pacchetti nulli di riempimento).
-- **Video.** Il monoscopio è preparato sul PC (H.265 640x360, 25 fps, con barre, QRZ, frequenza e una fascia di controllo
-  per vedere eventuali fotogrammi persi) e ripetuto in loop senza discontinuità. La camera e le immagini personalizzate
-  sono codificate dal vivo in H.264 320x240 con la sovrimpressione disegnata dall'ESP.
-- **Beacon autonomo.** Configurazione in memoria non volatile, partenza automatica con attesa annullabile, ciclo
-  monoscopio / camera / pausa. Al cambio di segmento il flusso resta continuo per il ricevitore, che passa da un
-  programma all'altro da solo.
+- **Modulator.** Core 0 computes the samples of the RRC-filtered QPSK signal (roll-off 0.35, 6 samples per symbol, about
+  2 MS/s) with a precomputed table, and writes them into the Wi-Fi DAC with deadlines counted to the clock cycle. During the
+  transmission the interrupts of core 0 are disabled: no external delay disturbs the signal.
+- **DVB-S2 encoder.** Written from scratch from the standard: BBHEADER with CRC-8, baseband scrambling,
+  BCH code, LDPC code with the tables of the standard, QPSK mapping, PLHEADER in π/2-BPSK, pilots and physical-layer
+  scrambling with Gold sequences. A PLFRAME (QPSK 3/4, normal frame with pilots) is computed in about 9 ms.
+- **TS multiplexer.** One program with video, audio and PCR on separate PIDs, PAT/PMT/SDT tables, always
+  increasing timestamps and constant bitrate equal to that of the MODCOD (null stuffing packets).
+- **Video.** The test card is prepared on the PC (H.265 640x360, 25 fps, with bars, callsign, frequency and a control strip
+  to see any lost frames) and repeated in a loop without discontinuity. The camera and the custom images
+  are encoded live in H.264 320x240 with the overlay drawn by the ESP.
+- **Autonomous beacon.** Configuration in non-volatile memory, automatic start with a cancellable wait, test card /
+  camera / pause cycle. At the change of segment the stream stays continuous for the receiver, which switches from one
+  program to the other by itself.
 
-## Le tappe dello sviluppo
+## The stages of development
 
-### 1. Dalla norma ETSI al codificatore di riferimento
+### 1. From the ETSI standard to the reference encoder
 
-Il punto di partenza è la norma **ETSI EN 302 307-1 V1.4.1** (DVB-S2),
-<https://www.etsi.org/deliver/etsi_en/302300_302399/30230701/01.04.01_60/en_30230701v010401p.pdf>. Dal PDF sono state
-estratte automaticamente le tabelle dei codici LDPC (indirizzi dei bit di parità per tutti i rate, frame normali e corti)
-e i parametri dei codici BCH. Su queste basi è stato scritto in Python un **codificatore DVB-S2 di riferimento** completo
-(`tools/dvbs2/`): adattamento di modo e di flusso, BCH, LDPC, mappatura, framing di livello fisico, pilot e scrambling.
-Il codificatore prepara anche file di simboli già pronti da trasmettere.
+The starting point is the standard **ETSI EN 302 307-1 V1.4.1** (DVB-S2),
+<https://www.etsi.org/deliver/etsi_en/302300_302399/30230701/01.04.01_60/en_30230701v010401p.pdf>. From the PDF the tables of the LDPC codes
+(addresses of the parity bits for all rates, normal and short frames) and the parameters of the BCH codes were
+extracted automatically. On this basis a complete **reference DVB-S2 encoder** was written in Python
+(`tools/dvbs2/`): mode and stream adaptation, BCH, LDPC, mapping, physical-layer framing, pilots and scrambling.
+The encoder also prepares symbol files ready to be transmitted.
 
-### 2. Il trasmettitore dentro il Wi-Fi
+### 2. The transmitter inside the Wi-Fi
 
-L'idea guida del progetto è usare il trasmettitore Wi-Fi dell'ESP32-S3 come modulatore I/Q: una sfida tecnica che si è
-rivelata vincente. Dall'analisi delle funzioni di prova RF di Espressif sono stati individuati i registri che permettono
-di tenere acceso il trasmettitore, sintonizzarlo e scrivere direttamente nel suo DAC I/Q. In sequenza:
+The guiding idea of the project is to use the Wi-Fi transmitter of the ESP32-S3 as an I/Q modulator: a technical challenge that
+turned out to be a winner. From the analysis of the Espressif RF test functions the registers were identified that make it possible
+to keep the transmitter on, tune it and write directly into its I/Q DAC. In sequence:
 
-- **portante e tono** con il quarzo della scheda (scarto di circa 1 ppm), verificati con lo SPECTRUM HD del Pd4Pdx;
-- **QPSK con filtro RRC 0,35** a 333 kS/s, banda occupata di circa 450 kHz (465 kHz misurati, spalle circa 36 dB sotto
-  il canale);
-- **prima ricezione DVB-S2**: il Portsdown 4 aggancia il segnale con **MER 24,6 dB** e mostra il monoscopio H.265 con il
-  suo audio, trasmesso da un file di simboli calcolato sul PC.
+- **carrier and tone** with the crystal of the board (offset of about 1 ppm), verified with the SPECTRUM HD of the Pd4Pdx;
+- **QPSK with RRC 0.35 filter** at 333 kS/s, occupied bandwidth of about 450 kHz (465 kHz measured, shoulders about 36 dB below
+  the channel);
+- **first DVB-S2 reception**: the Portsdown 4 locks onto the signal with **MER 24.6 dB** and shows the H.265 test card with its
+  audio, transmitted from a symbol file computed on the PC.
 
-La stabilità dei tempi del modulatore ha richiesto alcune messe a punto (cicli critici eseguiti dalla RAM interna e mai
-dalla cache della flash, orologio dei campioni continuo, controllo dello stop solo sui registri): da allora il
-modulatore scrive centinaia di milioni di campioni con al massimo pochi campioni in ritardo e nessuna interruzione.
+The stability of the modulator timing required some tuning (critical loops executed from internal RAM and never
+from the flash cache, continuous sample clock, stop check on registers only): since then the
+modulator has written hundreds of millions of samples with at most a few late samples and no interruption.
 
-### 3. Il beacon autonomo e la pagina web
+### 3. The autonomous beacon and the web page
 
-- **Fase A:** configurazione salvata in memoria non volatile, comandi sulla seriale, partenza automatica all'accensione
-  con un'attesa che si annulla con un tasto o con il pulsante BOOT, ciclo del beacon.
-- **Fase B:** a trasmissione ferma la radio Wi-Fi diventa un access point (`<QRZ>-BEACON`, http://192.168.4.1) con la
-  pagina di configurazione, collaudata dal telefono; prima di ogni trasmissione la scheda riparte con la radio nello stato
-  del modulatore. Frequenza standard del beacon: **2375,000 MHz**, nel segmento DATV dei 13 cm e lontano dalle armoniche
-  dei clock della scheda.
+- **Phase A:** configuration saved in non-volatile memory, commands on the serial port, automatic start at power-on
+  with a wait that is cancelled with a key or with the BOOT button, beacon cycle.
+- **Phase B:** when the transmission is stopped the Wi-Fi radio becomes an access point (`<CALL>-BEACON`, http://192.168.4.1) with the
+  configuration page, tested from the phone; before every transmission the board restarts with the radio in the state
+  of the modulator. Standard beacon frequency: **2375.000 MHz**, in the DATV segment of 13 cm and away from the harmonics
+  of the board clocks.
 
-### 4. DVB-S2 e TS calcolati sull'ESP
+### 4. DVB-S2 and TS computed on the ESP
 
-- **Fase C1:** il codificatore DVB-S2 è stato portato in C sull'ESP32-S3, con le tabelle generate dal codificatore Python.
-  Un test automatico confronta l'uscita dell'ESP con quella del PC: **42 casi su 42 identici bit per bit** (tutti i rate,
-  frame normali e corti, con e senza pilot).
-- **Fase C2:** il multiplexer MPEG-TS gira sull'ESP e il monoscopio è memorizzato come flussi elementari H.265 e AAC,
-  ripetuti in loop con timestamp sempre crescenti. Collaudo in aria: **due prove da 120 s senza alcuna interruzione,
-  MER 25–26 dB, tono continuo, giro del loop invisibile** (verificato con la fascia a scanner e il contatore dei
-  fotogrammi del monoscopio).
+- **Phase C1:** the DVB-S2 encoder was ported to C on the ESP32-S3, with the tables generated by the Python encoder.
+  An automatic test compares the output of the ESP with that of the PC: **42 cases out of 42 identical bit by bit** (all rates,
+  normal and short frames, with and without pilots).
+- **Phase C2:** the MPEG-TS multiplexer runs on the ESP and the test card is stored as H.265 and AAC elementary streams,
+  repeated in a loop with always increasing timestamps. On-air test: **two tests of 120 s without any interruption,
+  MER 25–26 dB, continuous tone, loop turnover invisible** (verified with the scanner strip and the frame counter
+  of the test card).
 
-### 5. La camera, il PiP e i monoscopi personalizzati
+### 5. The camera, the PiP and the custom test cards
 
-- **Fase C3:** la camera OV3660 entra nel flusso: immagini YUV 320x240, sovrimpressione con QRZ, frequenza, contatore e
-  barra di controllo disegnate dall'ESP con un font generato sul PC, codifica H.264 software e multiplexer alimentato dalla
-  coda dei fotogrammi. In aria: **MER 24–25 dB, video fluido, 0 fotogrammi persi** in prove da 60 e 120 s.
-- **Modi selezionabili:** solo monoscopio, solo camera, camera in **Picture-in-Picture** sul monoscopio (a 9 fps), con
-  sfondo standard o personalizzato. Il ciclo monoscopio ↔ PiP cambia programma sul ricevitore in modo automatico.
-- **Monoscopi personalizzati:** un'**immagine** si carica dal telefono (la pagina la ritaglia e la converte nel browser)
-  o dal PC; un **video** si prepara sul PC con `tools/make_es.py` e si carica dalla pagina o dalla porta seriale. Il
-  monoscopio standard e lo sfondo standard sono protetti: il firmware non permette di sovrascriverli. In aria l'immagine
-  caricata da un iPhone è stata ricevuta con **MER 24+ dB**.
-- **Livello di uscita in dB** (0 dB = massimo del modulatore), FEC selezionabile dal menu, pagina web in **11 lingue**
-  scelte con la bandiera: italiano, inglese, tedesco, spagnolo, francese, portoghese, olandese, polacco, greco,
-  giapponese e arabo (con scrittura da destra a sinistra).
+- **Phase C3:** the OV3660 camera enters the stream: YUV 320x240 images, overlay with callsign, frequency, counter and
+  control bar drawn by the ESP with a font generated on the PC, software H.264 encoding and multiplexer fed from the
+  frame queue. On air: **MER 24–25 dB, smooth video, 0 lost frames** in tests of 60 and 120 s.
+- **Selectable modes:** test card only, camera only, camera in **Picture-in-Picture** on the test card (at 9 fps), with
+  standard or custom background. The test card ↔ PiP cycle switches the program on the receiver automatically.
+- **Custom test cards:** an **image** is uploaded from the phone (the page crops it and converts it in the browser)
+  or from the PC; a **video** is prepared on the PC with `tools/make_es.py` and uploaded from the page or from the serial port. The
+  standard test card and the standard background are protected: the firmware does not allow overwriting them. On air the image
+  uploaded from an iPhone was received with **MER 24+ dB**.
+- **Output level in dB** (0 dB = maximum of the modulator), FEC selectable from the menu, web page in **11 languages**
+  chosen with the flag: Italian, English, German, Spanish, French, Portuguese, Dutch, Polish, Greek,
+  Japanese and Arabic (with right-to-left writing).
 
-### 6. Transverter, dati in tempo reale e LED di stato
+### 6. Transverter, real-time data and status LED
 
-- **Altre bande con un mixer esterno.** Il segnale a 2300–2450 MHz può fare da frequenza intermedia: si impostano
-  l'oscillatore locale e il tipo di conversione (OL + IF oppure differenza) e la **frequenza finale** compare nella
-  sovrimpressione, nel nome del servizio DVB (che il ricevitore mostra, per esempio "BEACON 10375.000 MHz"), nella pagina
-  web e sulla seriale. Quando l'oscillatore sta sopra la IF il mixer inverte lo spettro: il firmware lo compensa
-  trasmettendo il complesso coniugato. Collaudato in aria con un oscillatore fittizio di 8000 MHz.
-- **Monoscopio con dati in tempo reale:** le barre standard con QRZ, frequenza finale e tempo aggiornati dal firmware.
-- **LED RGB di stato:** blu tenue in configurazione; in trasmissione un colore "di calore" proporzionale al livello,
-  dal rosso scuro dei livelli bassi all'arancio, al giallo e al bianco a 0 dB.
-- **Monoscopio di Halloween:** un video originale (cielo al tramonto, luna, zucche con la candela che tremola,
-  pipistrelli e un fantasmino) con una musica "spettrale" anch'essa originale, sintetizzata dallo stesso script
-  (bordone d'organo in re minore, theremin, vento, rintocchi di campana), generato da `tools/make_halloween.py` e pronto
-  da caricare come video personalizzato (`docs/media/halloween_es.bin`). Video e musica ripartono insieme ogni 19,2 s.
+- **Other bands with an external mixer.** The signal at 2300–2450 MHz can serve as an intermediate frequency: the local
+  oscillator and the type of conversion (LO + IF or difference) are set and the **final frequency** appears in the
+  overlay, in the name of the DVB service (which the receiver shows, for example "BEACON 10375.000 MHz"), in the web
+  page and on the serial port. When the oscillator is above the IF the mixer inverts the spectrum: the firmware compensates it by
+  transmitting the complex conjugate. Tested on air with a dummy oscillator of 8000 MHz.
+- **Test card with real-time data:** the standard bars with callsign, final frequency and time updated by the firmware.
+- **RGB status LED:** dim blue in configuration; during transmission a "heat" colour proportional to the level,
+  from the dark red of the low levels to orange, yellow and white at 0 dB.
+- **Halloween test card:** an original video (sunset sky, moon, pumpkins with a flickering candle,
+  bats and a little ghost) with an equally original "spooky" music, synthesized by the same script
+  (organ drone in D minor, theremin, wind, bell strokes), generated by `tools/make_halloween.py` and ready
+  to be uploaded as a custom video (`docs/media/halloween_es.bin`). Video and music restart together every 19.2 s.
 
-![Il monoscopio di Halloween (docs/media/halloween.mp4)](img/halloween.png)
+![The Halloween test card (docs/media/halloween.mp4)](img/halloween.png)
 
-### 7. La prova di linearità
+### 7. The linearity test
 
-Con dieci livelli da −23,5 a 0 dB (dettagli in `docs/TEST_MER_20261030.md`) il trasmettitore risulta **lineare fino a
-circa −6 dB**, con MER tra 23 e 26 dB; sopra −3,5 dB l'amplificatore interno del chip entra in compressione (MER intorno
-a 17 dB, spalle nello spettro). Il livello predefinito del beacon è −7,6 dB.
+With ten levels from −23.5 to 0 dB (details in `docs/TEST_MER_20261030.md`) the transmitter turns out to be **linear up to
+about −6 dB**, with MER between 23 and 26 dB; above −3.5 dB the internal amplifier of the chip goes into compression (MER around
+17 dB, shoulders in the spectrum). The default level of the beacon is −7.6 dB.
 
-| Livello | −23,5 | −17,5 | −13,6 | −11,7 | −9,6 | −7,6 | −5,7 | −3,5 | −1,6 | 0 |
+| Level | −23.5 | −17.5 | −13.6 | −11.7 | −9.6 | −7.6 | −5.7 | −3.5 | −1.6 | 0 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| MER (dB) | 0 | 20,3 | 23,1 | 23,2 | **26,0** | 23,4 | 23,6 | 22,2 | 16,7 | 17,9 |
+| MER (dB) | 0 | 20.3 | 23.1 | 23.2 | **26.0** | 23.4 | 23.6 | 22.2 | 16.7 | 17.9 |
 
-## Risultati principali
+## Main results
 
-| Prova | Risultato |
+| Test | Result |
 |---|---|
-| Codificatore DVB-S2 sull'ESP contro il riferimento | 42/42 casi identici bit per bit |
-| Monoscopio H.265 + AAC dal multiplexer dell'ESP | MER 25–27 dB, nessuna interruzione in 120 s |
-| Camera H.264 320x240 dal vivo | MER 24–25 dB, 5,3–6,7 fps, 0 fotogrammi persi |
-| Camera in PiP sul monoscopio | 9 fps, 0 fotogrammi persi, cambio programma automatico |
-| Immagine personalizzata caricata da iPhone | MER 24+ dB |
-| Linearità | lineare fino a circa −6 dB, compressione sopra −3,5 dB |
-| Spettro a 333 kS (SPECTRUM HD del Pd4Pdx) | banda stimata 465 kHz, spalle circa 36 dB sotto il canale |
-| Frequenza finale con transverter (OL fittizio 8000 MHz) | "10375.000 MHz" in sovrimpressione e nel nome del servizio |
-| Tempo di codifica di un PLFRAME (QPSK 3/4) | circa 9 ms (il frame dura circa 100 ms) |
+| DVB-S2 encoder on the ESP against the reference | 42/42 cases identical bit by bit |
+| H.265 + AAC test card from the ESP multiplexer | MER 25–27 dB, no interruption in 120 s |
+| Live H.264 320x240 camera | MER 24–25 dB, 5.3–6.7 fps, 0 lost frames |
+| Camera in PiP on the test card | 9 fps, 0 lost frames, automatic program switch |
+| Custom image uploaded from iPhone | MER 24+ dB |
+| Linearity | linear up to about −6 dB, compression above −3.5 dB |
+| Spectrum at 333 kS (SPECTRUM HD of the Pd4Pdx) | estimated bandwidth 465 kHz, shoulders about 36 dB below the channel |
+| Final frequency with transverter (dummy LO 8000 MHz) | "10375.000 MHz" in the overlay and in the service name |
+| Encoding time of a PLFRAME (QPSK 3/4) | about 9 ms (the frame lasts about 100 ms) |
 
-![Spettro del beacon a 2375,000 MHz, 333 kS (29/10/2026, SPECTRUM HD del Pd4Pdx): banda stimata 465 kHz](img/spettro_2375_333k.jpg)
+![Spectrum of the beacon at 2375.000 MHz, 333 kS (29/10/2026, SPECTRUM HD of the Pd4Pdx): estimated bandwidth 465 kHz](img/spettro_2375_333k.jpg)
 
-## Immagini
+## Images
 
-| Camera dal vivo | Camera in PiP | Immagine personalizzata |
+| Live camera | Camera in PiP | Custom image |
 |---|---|---|
 | ![](img/ts_camera.png) | ![](img/ts_pip.png) | ![](img/ts_immagine.png) |
 
-Fotogrammi estratti dal flusso TS generato dall'ESP, con la sovrimpressione disegnata dal firmware.
+Frames extracted from the TS stream generated by the ESP, with the overlay drawn by the firmware.
 
-![Pagina di configurazione dal telefono](img/web_it.png)
+![Configuration page from the phone](img/web_it.png)
 
-## Struttura del repository
+## Structure of the repository
 
 ```
-firmware/          firmware ESP-IDF 6.1
-  main/            modulatore (rf_s3), DVB-S2 (dvbs2_enc), multiplexer (ts_mux),
-                   catena dal vivo (live_tx), camera e encoder (cam_live), sovrimpressione,
-                   beacon e configurazione, pagina web, aree in flash (media_store)
-tools/             strumenti per il PC (Python + ffmpeg)
-  dvbs2/           codificatore DVB-S2 di riferimento e tabelle dalla norma
-  make_es.py       monoscopio e video personalizzati (flussi elementari H.265 + AAC)
-  make_bg.py       immagini 320x240 per PiP e monoscopio fisso
-  make_halloween.py monoscopio video di Halloween
-  md2pdf.py        PDF della documentazione e delle presentazioni
-  upload_media.py  caricamento dalla porta seriale
-docs/              documentazione, prove, immagini
+firmware/          ESP-IDF 6.1 firmware
+  main/            modulator (rf_s3), DVB-S2 (dvbs2_enc), multiplexer (ts_mux),
+                   live chain (live_tx), camera and encoder (cam_live), overlay,
+                   beacon and configuration, web page, flash areas (media_store)
+tools/             PC tools (Python + ffmpeg)
+  dvbs2/           reference DVB-S2 encoder and tables from the standard
+  make_es.py       test card and custom videos (H.265 + AAC elementary streams)
+  make_bg.py       320x240 images for PiP and fixed test card
+  make_halloween.py Halloween video test card
+  md2pdf.py        PDF of the documentation and of the presentations
+  upload_media.py  upload from the serial port
+docs/              documentation, tests, images
 ```
 
-## Riconoscimenti e licenze
+## Acknowledgements and licences
 
-- **ETSI EN 302 307-1 V1.4.1** — la norma DVB-S2 è solo citata e non è inclusa nel repository.
-- **Espressif** — ESP-IDF, esp32-camera ed esp_h264 (licenza Apache 2.0; esp_h264 contiene OpenH264, licenza BSD).
-- **BATC** — Portsdown 4 e Minitiouner, usati per tutte le prove di ricezione (Pd4Pdx Edition di IZ7PDX).
-- **FFmpeg / x265** — usati sul PC per preparare monoscopi e video.
-- Questo progetto: **GPL-3.0**, © 2026 Luigi D'Arcangelo IZ7PDX — contatto: **iz7pdx@gmail.com**.
+- **ETSI EN 302 307-1 V1.4.1** — the DVB-S2 standard is only cited and is not included in the repository.
+- **Espressif** — ESP-IDF, esp32-camera and esp_h264 (Apache 2.0 licence; esp_h264 contains OpenH264, BSD licence).
+- **BATC** — Portsdown 4 and Minitiouner, used for all the reception tests (Pd4Pdx Edition by IZ7PDX).
+- **FFmpeg / x265** — used on the PC to prepare test cards and videos.
+- This project: **GPL-3.0**, © 2026 Luigi D'Arcangelo IZ7PDX — contact: **iz7pdx@gmail.com**.
 
-## Avvertenze
+## Warnings
 
-Il firmware trasmette solo tra 2300 e 2450 MHz. Va usato **solo da radioamatori con licenza valida**, sulle frequenze e
-con le potenze consentite dalla propria licenza e dal band plan. Il DAC del Wi-Fi genera immagini e spurie: per l'uso in
-aria è indispensabile un **filtro passa-banda** sull'uscita, e con un amplificatore esterno va scelto un livello di
-pilotaggio che lo mantenga nella zona lineare.
+The firmware transmits only between 2300 and 2450 MHz. It must be used **only by radio amateurs with a valid licence**, on the frequencies and
+with the powers allowed by one's licence and by the band plan. The Wi-Fi DAC generates images and spurious signals: for on-air
+use a **band-pass filter** on the output is indispensable, and with an external amplifier a drive
+level must be chosen that keeps it in the linear zone.

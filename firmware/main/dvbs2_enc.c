@@ -1,5 +1,5 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Codificatore DVB-S2 (vedi dvbs2_enc.h). Verificato bit per bit contro tools/dvbs2/encoder.py con il comando S2TEST. */
+ * DVB-S2 encoder (see dvbs2_enc.h). Verified bit by bit against tools/dvbs2/encoder.py with the S2TEST command. */
 #include "dvbs2_enc.h"
 
 #include <stdlib.h>
@@ -12,8 +12,8 @@ static const char *RATES[] = {"1/4", "1/3", "2/5", "1/2", "3/5", "2/3", "3/4", "
 static const char PLS_SCRAMBLE[] = "0111000110011101100000111100100101010011010000100010110111111010";
 static const uint32_t PLS_ROWS[6] = {0x55555555u, 0x33333333u, 0x0F0F0F0Fu, 0x00FF00FFu, 0x0000FFFFu, 0xFFFFFFFFu};
 
-/* il lavoro del codificatore sta in PSRAM: in RAM interna le continue letture/scritture del core 1 contendevano la
- * memoria al core 0 (buffer dei simboli, banco del DAC) e i campioni uscivano in ritardo (ESPLAY del 30/10) */
+/* the encoder work area lives in PSRAM: in internal RAM the continuous reads/writes of core 1 contended the
+ * memory with core 0 (symbol buffer, DAC bank) and the samples came out late (ESPLAY of 30/10) */
 static void *alloc_work(size_t n)
 {
     void *p = heap_caps_calloc(1, n, MALLOC_CAP_SPIRAM);
@@ -22,7 +22,7 @@ static void *alloc_work(size_t n)
 
 uint8_t pdx_s2_crc8(const uint8_t *p, uint32_t n)
 {
-    uint8_t crc = 0;                                      /* 5.1.4: X^8+X^7+X^6+X^4+X^2+1, bit più significativo prima */
+    uint8_t crc = 0;                                      /* 5.1.4: X^8+X^7+X^6+X^4+X^2+1, most significant bit first */
     for (uint32_t i = 0; i < n; i++) {
         for (int k = 7; k >= 0; k--) {
             const uint8_t fb = (uint8_t)(((crc >> 7) ^ (p[i] >> k)) & 1u);
@@ -33,7 +33,7 @@ uint8_t pdx_s2_crc8(const uint8_t *p, uint32_t n)
     return crc;
 }
 
-/* ------------------------------------------------------------ BCH (resto in 192 bit, allineato in alto) */
+/* ------------------------------------------------------------ BCH (remainder in 192 bits, aligned at the top) */
 
 static void w_shl(uint32_t w[6], int n)                 /* n = 1..8 */
 {
@@ -43,9 +43,9 @@ static void w_shl(uint32_t w[6], int n)                 /* n = 1..8 */
 
 static void bch_build(pdx_s2_t *s, const uint8_t *g, uint32_t deg)
 {
-    uint32_t gl[6] = {0};                                 /* coefficienti x^(deg-1) .. x^0 allineati al bit 191 */
+    uint32_t gl[6] = {0};                                 /* coefficients x^(deg-1) .. x^0 aligned to bit 191 */
     for (uint32_t i = 0; i < deg; i++) {
-        const uint32_t src = i + 1;                       /* salta x^deg */
+        const uint32_t src = i + 1;                       /* skips x^deg */
         if (g[src >> 3] & (0x80u >> (src & 7))) gl[i >> 5] |= 0x80000000u >> (i & 31);
     }
     for (int v = 0; v < 256; v++) {
@@ -60,7 +60,7 @@ static void bch_build(pdx_s2_t *s, const uint8_t *g, uint32_t deg)
     s->deg = deg;
 }
 
-/* parità BCH dei primi kbch bit di cw, scritta subito dopo (deg bit) */
+/* BCH parity of the first kbch bits of cw, written right after them (deg bits) */
 static void bch_encode(pdx_s2_t *s)
 {
     uint32_t r[6] = {0};
@@ -76,11 +76,11 @@ static void bch_encode(pdx_s2_t *s)
 
 /* ------------------------------------------------------------ LDPC (5.3.2) */
 
-/* Gli indirizzi di un gruppo di 360 bit di informazione sono x + m*q (m = 0..359) modulo nk = 360 q: con x = c q + a
- * diventano a + q ((c + m) mod 360). Con la parità disposta in q righe da 360 bit (P[a], bit j = parità a + q j), ogni
- * voce della tabella è lo XOR del gruppo G (bit m = informazione 360 r + m) ruotato di c in P[a]: 12 parole a 32 bit
- * invece di 360 bit uno per uno. */
-#define W360 12u                                          /* parole per 360 bit (384, gli ultimi 24 inutilizzati) */
+/* The addresses of a group of 360 information bits are x + m*q (m = 0..359) modulo nk = 360 q: with x = c q + a
+ * they become a + q ((c + m) mod 360). With the parity arranged in q rows of 360 bits (P[a], bit j = parity a + q j), each
+ * table entry is the XOR of the group G (bit m = information 360 r + m) rotated by c into P[a]: 12 words of 32 bits
+ * instead of 360 bits one by one. */
+#define W360 12u                                          /* words per 360 bits (384, the last 24 unused) */
 static uint8_t bitrev8[256];
 
 static void ldpc_encode(pdx_s2_t *s)
@@ -88,17 +88,17 @@ static void ldpc_encode(pdx_s2_t *s)
     const pdx_s2_table_t *t = s->tab;
     uint8_t *info = s->cw, *par = s->cw + s->kldpc / 8u;
     const uint32_t q = t->q, nk = s->nk;
-    uint32_t (*P)[W360] = s->ldpc_rows;                   /* q righe */
+    uint32_t (*P)[W360] = s->ldpc_rows;                   /* q rows */
     memset(P, 0, q * sizeof(P[0]));
     const uint16_t *a = t->addr;
-    uint32_t D[2 * W360];                                 /* gruppo raddoppiato: D[k] = G[k mod 360], k = 0..719 */
+    uint32_t D[2 * W360];                                 /* doubled group: D[k] = G[k mod 360], k = 0..719 */
     for (uint32_t r = 0; r < t->nrows; r++) {
-        const uint8_t *g8 = info + 45u * r;               /* 360 bit = 45 byte, bit più significativo per primo */
+        const uint8_t *g8 = info + 45u * r;               /* 360 bits = 45 bytes, most significant bit first */
         uint32_t G[W360] = {0};
         for (uint32_t i = 0; i < 45u; i++) G[i >> 2] |= (uint32_t)bitrev8[g8[i]] << ((i & 3u) * 8u);
         memset(D, 0, sizeof(D));
         for (uint32_t w = 0; w < W360; w++) D[w] = G[w];
-        for (uint32_t w = 0; w < W360; w++) {             /* copia di G a partire dal bit 360 (= parola 11, bit 8) */
+        for (uint32_t w = 0; w < W360; w++) {             /* copy of G starting from bit 360 (= word 11, bit 8) */
             D[11 + w] |= G[w] << 8;
             D[12 + w] |= G[w] >> 24;
         }
@@ -116,9 +116,9 @@ static void ldpc_encode(pdx_s2_t *s)
         }
         a += len;
     }
-    memset(par, 0, nk / 8u);                              /* di nuovo in ordine lineare: parità a + q j */
+    memset(par, 0, nk / 8u);                              /* back in linear order: parity a + q j */
     for (uint32_t row = 0; row < q; row++) {
-        P[row][11] &= 0xFFu;                              /* solo i bit 352..359 */
+        P[row][11] &= 0xFFu;                              /* only the bits 352..359 */
         for (uint32_t w = 0; w < W360; w++) {
             uint32_t v = P[row][w];
             while (v) {
@@ -129,7 +129,7 @@ static void ldpc_encode(pdx_s2_t *s)
             }
         }
     }
-    uint32_t carry = 0;                                   /* p_i = p_i xor p_(i-1): xor cumulativo, bit più significativo prima */
+    uint32_t carry = 0;                                   /* p_i = p_i xor p_(i-1): cumulative xor, most significant bit first */
     for (uint32_t i = 0; i < nk / 8u; i++) {
         uint32_t v = par[i];
         v ^= v >> 1;
@@ -143,10 +143,10 @@ static void ldpc_encode(pdx_s2_t *s)
 
 /* ------------------------------------------------------------ PL framing (5.5) */
 
-static uint8_t sym4[256];      /* byte della parola di codice -> 4 codici QPSK (5.4.1: bit 0 -> +1), primo nei bit bassi */
-static uint8_t rot_lut[16];    /* codice | R << 2 -> codice ruotato */
+static uint8_t sym4[256];      /* codeword byte -> 4 QPSK codes (5.4.1: bit 0 -> +1), first in the low bits */
+static uint8_t rot_lut[16];    /* code | R << 2 -> rotated code */
 
-static inline uint32_t rotate(uint32_t code, uint32_t r)   /* (I + jQ) * j^R sui codici (bit 0 = I > 0, bit 1 = Q > 0) */
+static inline uint32_t rotate(uint32_t code, uint32_t r)   /* (I + jQ) * j^R on the codes (bit 0 = I > 0, bit 1 = Q > 0) */
 {
     const uint32_t i = code & 1u, q = code >> 1;
     switch (r) {
@@ -170,7 +170,7 @@ static void build_header(pdx_s2_t *s, uint32_t modcod)
         y[26 + 2 * i] = (uint8_t)(v ^ (PLS_SCRAMBLE[2 * i] - '0'));
         y[27 + 2 * i] = (uint8_t)((v ^ b7) ^ (PLS_SCRAMBLE[2 * i + 1] - '0'));
     }
-    for (int i = 0; i < 90; i++)                          /* pi/2 BPSK: pari (da 0) I = Q = a, dispari I = -a, Q = a */
+    for (int i = 0; i < 90; i++)                          /* pi/2 BPSK: even (from 0) I = Q = a, odd I = -a, Q = a */
         s->hdr[i] = (i & 1) ? (uint8_t)((y[i] ? 1u : 0u) | ((y[i] ? 0u : 1u) << 1))
                             : (uint8_t)(y[i] ? 0u : 3u);
 }
@@ -195,9 +195,9 @@ static void build_rotation(pdx_s2_t *s)
 void pdx_s2_frame(pdx_s2_t *s, const uint8_t *data_field, uint16_t syncd, pdx_s2_out_t *out)
 {
     const int64_t t0 = esp_timer_get_time();
-    uint8_t *bb = s->cw;                                  /* BBHEADER + DATA FIELD, poi BB scrambling (5.1.6, 5.2) */
+    uint8_t *bb = s->cw;                                  /* BBHEADER + DATA FIELD, then BB scrambling (5.1.6, 5.2) */
     const uint32_t dfl = s->dfl;
-    bb[0] = 0xF0;                                         /* TS, singolo flusso, CCM, ISSYI 0, NPD 0, roll-off 0,35 */
+    bb[0] = 0xF0;                                         /* TS, single stream, CCM, ISSYI 0, NPD 0, roll-off 0.35 */
     bb[1] = 0x00;
     bb[2] = 1504 >> 8;
     bb[3] = 1504 & 255;
@@ -214,7 +214,7 @@ void pdx_s2_frame(pdx_s2_t *s, const uint8_t *data_field, uint16_t syncd, pdx_s2
     ldpc_encode(s);
     const int64_t t2 = esp_timer_get_time();
 
-    /* scrittura a byte interi: accumulatore di 4 simboli, qualunque sia l'allineamento iniziale */
+    /* writing in whole bytes: accumulator of 4 symbols, whatever the initial alignment */
     uint32_t idx = out->pos >> 2, nacc = out->pos & 3u;
     uint32_t acc = out->buf[idx] & ((1u << (2u * nacc)) - 1u);
 #define EMIT(code)                                                   \
@@ -223,15 +223,15 @@ void pdx_s2_frame(pdx_s2_t *s, const uint8_t *data_field, uint16_t syncd, pdx_s2
         if (++nacc == 4u) { out->buf[idx++] = (uint8_t)acc; acc = 0; nacc = 0; } \
     } while (0)
     for (int i = 0; i < 90; i++) EMIT(s->hdr[i]);
-    /* dati: ogni byte della parola di codice dà 4 simboli (sym4); lo scrambling ruota ogni simbolo (rot_lut). Le pilot
-     * sono blocchi da 36 simboli (multiplo di 4), quindi la sequenza R resta allineata ai byte dei dati. */
+    /* data: each byte of the codeword gives 4 symbols (sym4); the scrambling rotates each symbol (rot_lut). The pilots
+     * are blocks of 36 symbols (a multiple of 4), so the R sequence stays aligned to the data bytes. */
     const uint32_t nbytes = s->nldpc / 8u;
     uint32_t ri = 0;
     for (uint32_t b = 0; b < nbytes; b++) {
         const uint32_t codes = sym4[s->cw[b]], rr = s->rot[ri >> 2];
         for (uint32_t k = 0; k < 4u; k++) EMIT(rot_lut[((codes >> (2u * k)) & 3u) | (((rr >> (2u * k)) & 3u) << 2)]);
         ri += 4u;
-        if (s->pilots && (b + 1u) % 360u == 0 && b + 1u < nbytes) {   /* 1440 simboli = 360 byte; pilot non alla fine */
+        if (s->pilots && (b + 1u) % 360u == 0 && b + 1u < nbytes) {   /* 1440 symbols = 360 bytes; no pilot at the end */
             for (uint32_t p = 0; p < 36u; p += 4u, ri += 4u) {
                 const uint32_t rp = s->rot[ri >> 2];
                 for (uint32_t k = 0; k < 4u; k++) EMIT(rot_lut[3u | (((rp >> (2u * k)) & 3u) << 2)]);
@@ -264,7 +264,7 @@ const char *pdx_s2_init(pdx_s2_t *s, const char *rate, bool shortf, bool pilots)
     memset(s, 0, sizeof(*s));
     int ri = -1;
     for (int i = 0; i < 11; i++) if (!strcmp(rate, RATES[i])) ri = i;
-    if (ri < 0 || (shortf && ri == 10)) return "rate non disponibile";
+    if (ri < 0 || (shortf && ri == 10)) return "rate not available";
     const pdx_s2_table_t *t = &pdx_s2_tables[shortf ? 11 + ri : ri];
     s->tab = t;
     s->shortf = shortf;
@@ -282,14 +282,14 @@ const char *pdx_s2_init(pdx_s2_t *s, const char *rate, bool shortf, bool pilots)
     s->rot = heap_caps_calloc(1, (s->nsym - 90u + 3u) / 4u, MALLOC_CAP_SPIRAM);
     s->cw = alloc_work(s->nldpc / 8u);
     s->ldpc_rows = alloc_work(t->q * sizeof(s->ldpc_rows[0]));
-    if (!s->bch_tab || !s->prbs || !s->rot || !s->cw || !s->ldpc_rows) { pdx_s2_free(s); return "memoria"; }
+    if (!s->bch_tab || !s->prbs || !s->rot || !s->cw || !s->ldpc_rows) { pdx_s2_free(s); return "memory"; }
 
     const uint8_t *g = shortf ? s2_bch_short_t12 : t->t == 12 ? s2_bch_normal_t12 : t->t == 10 ? s2_bch_normal_t10
                                                                                             : s2_bch_normal_t8;
     bch_build(s, g, shortf ? 168u : 16u * t->t);
-    if (s->deg != t->nbch - t->kbch) { pdx_s2_free(s); return "grado BCH"; }
+    if (s->deg != t->nbch - t->kbch) { pdx_s2_free(s); return "BCH degree"; }
 
-    uint8_t st[15] = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0};   /* 5.2.2: stadi 1..15 = 100101010000000 */
+    uint8_t st[15] = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0};   /* 5.2.2: stages 1..15 = 100101010000000 */
     for (uint32_t i = 0; i < s->kbch; i++) {
         const uint8_t b = st[13] ^ st[14];
         if (b) s->prbs[i >> 3] |= (uint8_t)(0x80u >> (i & 7));
@@ -300,7 +300,7 @@ const char *pdx_s2_init(pdx_s2_t *s, const char *rate, bool shortf, bool pilots)
         uint32_t r = 0, c = 0;
         for (int k = 0; k < 8; k++) r |= ((v >> k) & 1u) << (7 - k);
         bitrev8[v] = (uint8_t)r;
-        for (uint32_t k = 0; k < 4u; k++) {               /* simbolo k: bit 7-2k (I) e 6-2k (Q) */
+        for (uint32_t k = 0; k < 4u; k++) {               /* symbol k: bits 7-2k (I) and 6-2k (Q) */
             const uint32_t b0 = (v >> (7u - 2u * k)) & 1u, b1 = (v >> (6u - 2u * k)) & 1u;
             c |= ((b0 ^ 1u) | ((b1 ^ 1u) << 1)) << (2u * k);
         }

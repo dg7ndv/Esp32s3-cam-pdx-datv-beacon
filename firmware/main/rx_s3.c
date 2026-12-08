@@ -1,12 +1,12 @@
 /* ESP32-S3_PDX Parrot - IZ7PDX - GPL-3.0
- * Ricezione con il motore di cattura ("dump") della radio dell'ESP32-S3.
+ * Reception with the capture ("dump") engine of the ESP32-S3 radio.
  *
- * Registri e sequenza ripresi da esp32-sdr-trx (jochenhammes, firmware/src/radio.c e board.h), a sua volta basato su
- * eSpDR (h0m3us3r): codice con licenza 0BSD, qui adattato all'ESP-IDF e al firmware del beacon. La PHY è già calibrata
- * dal driver Wi-Fi (pdx_rf_init); qui si prende il PLL in software, si spegne l'AGC del Wi-Fi, si forza il guadagno e
- * si accende il motore di cattura a 16 Msps sul banco 0x3FCD0000, lo stesso già riservato al DAC del modulatore.
+ * Registers and sequence taken from esp32-sdr-trx (jochenhammes, firmware/src/radio.c and board.h), in turn based on
+ * eSpDR (h0m3us3r): 0BSD-licensed code, adapted here to the ESP-IDF and to the beacon firmware. The PHY is already calibrated
+ * by the Wi-Fi driver (pdx_rf_init); here the PLL is taken over in software, the Wi-Fi AGC is switched off, the gain is forced and
+ * the capture engine is switched on at 16 Msps on the bank 0x3FCD0000, the same already reserved for the DAC of the modulator.
  *
- * P1a: una sola cattura grezza di 1 ms (16384 coppie). La decimazione in tempo reale per catture lunghe è la P1b.
+ * P1a: a single raw capture of 1 ms (16384 pairs). Real-time decimation for long captures is P1b.
  */
 #include "rx_s3.h"
 
@@ -25,20 +25,20 @@
 
 #define REG(a) (*(volatile uint32_t *)(a))
 
-/* motore di cattura */
-#define DUMP_CTRL_REG        0x60033D5Cu   /* bit 31 avvio, bit 0..15 lunghezza dell'anello */
+/* capture engine */
+#define DUMP_CTRL_REG        0x60033D5Cu   /* bit 31 start, bits 0..15 length of the ring */
 #define DUMP_WRITE_INDEX_REG 0x60033D60u
 #define DUMP_CONFIG_REG      0x60033D90u
-#define DUMP_BANK_SELECT_REG 0x600C101Cu   /* bit 0..3: banco 0..3 (lo stesso registro del DAC del modulatore) */
+#define DUMP_BANK_SELECT_REG 0x600C101Cu   /* bits 0..3: bank 0..3 (the same register as the DAC of the modulator) */
 #define DUMP_CTRL_RUN        0x80000000u
-#define DUMP_CTRL_CIRCULAR   0x00024000u   /* anello di 16384 coppie */
+#define DUMP_CTRL_CIRCULAR   0x00024000u   /* ring of 16384 pairs */
 #define DUMP_CTRL_16MSPS     0x00010000u
 #define DUMP_CONFIG_IQ       0x000C2040u
 #define BANK_INDEX           2u            /* 0x3FCB0000 + 2 * 64 KB = 0x3FCD0000 */
 #define BANK                 ((volatile uint32_t *)0x3FCD0000u)
 #define SENTINEL             0xA5C33C5Au
 
-/* banda base, AGC, front-end */
+/* baseband, AGC, front-end */
 #define BB_ENABLE_REG        0x6002600Cu
 #define AGC_CTRL_REG         0x6001C01Cu
 #define AGC_GAIN_FORCE_REG   0x6001C02Cu
@@ -75,10 +75,10 @@ static void set_pll_capacitor(unsigned cap)
 
 static void set_pll_manual_capacitor(bool manual) { analog_write_bits(I2C_RFPLL, 11, 0x40, manual ? 0x40 : 0); }
 
-/* parola sigma-delta, calibrazione del PLL, poi ricerca del condensatore del VCO al centro della zona agganciata */
+/* sigma-delta word, PLL calibration, then search for the VCO capacitor in the middle of the locked zone */
 static const char *tune_pll(uint32_t hz, struct esp32s3_lo_plan *plan)
 {
-    if (!esp32s3_plan_lo(hz, ESP32S3_LO_AUTO, plan)) return "frequenza fuori dai limiti del PLL";
+    if (!esp32s3_plan_lo(hz, ESP32S3_LO_AUTO, plan)) return "frequency outside the PLL limits";
     const uint32_t word = plan->sdm_word;
     analog_write_bits(ESP32S3_CKGEN_BLOCK, ESP32S3_CKGEN_REG, ESP32S3_CKGEN_5_6_BIT, 0);
     REG(RFPLL_OWNER_REG) |= 1u << 25;
@@ -97,7 +97,7 @@ static const char *tune_pll(uint32_t hz, struct esp32s3_lo_plan *plan)
         esp_rom_delay_us(20);
         calibrated = analog_read(I2C_RFPLL, 7) & 2;
     }
-    if (!calibrated) return "calibrazione del PLL non riuscita";
+    if (!calibrated) return "PLL calibration failed";
     esp_rom_delay_us(5);
     const uint8_t saved_low = analog_read(I2C_RFPLL, 1), saved_high = analog_read(I2C_RFPLL, 2);
     const uint8_t saved_mode = analog_read(I2C_RFPLL, 11);
@@ -113,7 +113,7 @@ static const char *tune_pll(uint32_t hz, struct esp32s3_lo_plan *plan)
     analog_write(I2C_RFPLL, 1, saved_low);
     analog_write_bits(I2C_RFPLL, 2, 0x10, saved_high);
     analog_write_bits(I2C_RFPLL, 11, 0x40, saved_mode);
-    if (!best_len) return "PLL mai agganciato";
+    if (!best_len) return "PLL never locked";
     set_pll_capacitor(best_start + (best_len - 1) / 2);
     set_pll_manual_capacitor(true);
     return NULL;
@@ -149,7 +149,7 @@ static void park(void)
     REG(BB_ENABLE_REG) &= ~2u;
 }
 
-/* banda base accesa, AGC del Wi-Fi spento, guadagno forzato, stadi analogici tenuti via PBUS, TX spento */
+/* baseband on, Wi-Fi AGC off, gain forced, analog stages held via PBUS, TX off */
 static const char *configure_rx(unsigned gain)
 {
     park();
@@ -164,7 +164,7 @@ static const char *configure_rx(unsigned gain)
     REG(AGC_GAIN_FORCE_REG) = (REG(AGC_GAIN_FORCE_REG) & 0x007FFFFFu) | ((gain & 127u) << 24) | 0x00800000u;
     REG(PBUS_STATUS_REG) |= 0xC000u;
     set_width_20();
-    analog_write(I2C_BB_FILTER, 4, 0);                       /* filtro RC della banda base, 20 MHz, codice 0 */
+    analog_write(I2C_BB_FILTER, 4, 0);                       /* RC filter of the baseband, 20 MHz, code 0 */
     analog_write(I2C_BB_FILTER, 5, 0);
     esp_rom_delay_us(100);
     bb_gain = (REG(PBUS_BB_GAIN_REG) >> 9) & 511;
@@ -174,7 +174,7 @@ static const char *configure_rx(unsigned gain)
     REG(BB_ENABLE_REG) &= ~2u;
     const bool ok = pbus_write(4, 1, 0) && pbus_write(5, 1, 0) && pbus_write(0, 1, 0x184) && pbus_write(1, 1, 0x189) &&
                     pbus_write(1, 2, rf_gain) && pbus_write(0, 1, bb_gain);
-    if (!ok) return "scrittura PBUS non riuscita";
+    if (!ok) return "PBUS write failed";
     REG(DUMP_CONFIG_REG) = DUMP_CONFIG_IQ;
     esp_rom_delay_us(100);
     REG(DUMP_CTRL_REG) = DUMP_CTRL_CIRCULAR | DUMP_CTRL_16MSPS;
@@ -199,42 +199,42 @@ const char *pdx_rx_start(uint32_t lo_hz, unsigned gain)
     analog_write_bits(ESP32S3_CKGEN_BLOCK, ESP32S3_CKGEN_REG, ESP32S3_CKGEN_5_6_BIT, mode);
     esp_rom_delay_us(3000);
     if ((analog_read(ESP32S3_CKGEN_BLOCK, ESP32S3_CKGEN_REG) & ESP32S3_CKGEN_5_6_BIT) != mode)
-        return "modo di conversione del LO non applicato";
+        return "LO conversion mode not applied";
     return NULL;
 }
 
-/* ---------------------------------------------------------------- P1b: cattura continua con decimazione
+/* ---------------------------------------------------------------- P1b: continuous capture with decimation
  *
- * Il motore di cattura scrive in un banco di SRAM per volta e, finché quel banco è suo, la CPU non lo può leggere (legge
- * un valore fisso: provato il 02/11). Si usano a turno i due banchi riservati, 0x3FCC0000 (A) e 0x3FCD0000 (B):
- * il motore riempie un banco per UNIT_PAIRS coppie (~0,77 ms), poi passa all'altro; l'indice dell'anello prosegue da un
- * banco all'altro. La fine esatta del blocco nel banco lasciato si trova con i segnaposto scritti prima (stesso metodo
- * di esp32-sdr-trx): i campioni ancora in viaggio arrivano nel banco vecchio entro pochi cicli dal cambio. Mentre il
- * motore riempie il banco nuovo, la CPU decima quello lasciato; deve andare più veloce di 16 Msps.
+ * The capture engine writes into one SRAM bank at a time and, as long as that bank is its own, the CPU cannot read it (it reads
+ * a fixed value: tested on 02/11). The two reserved banks are used in turn, 0x3FCC0000 (A) and 0x3FCD0000 (B):
+ * the engine fills one bank for UNIT_PAIRS pairs (~0.77 ms), then switches to the other; the ring index continues from one
+ * bank to the other. The exact end of the block in the bank just left is found with the placeholders written beforehand (same method
+ * as esp32-sdr-trx): the samples still in flight arrive in the old bank within a few cycles of the switch. While the
+ * engine fills the new bank, the CPU decimates the one left; it must run faster than 16 Msps.
  *
- * Decimatore: stadio 1 = somma di 4 coppie con I e Q nello stesso registro (offset binario: XOR 0x80200, due campi
- * separati da maschere), stadio 2 = CIC di ordine 2 o 3 con decimazione r2 = 2 o 4 a 4 Msps, poi filtro anti-continua
- * e coniugazione (lo spettro del motore è invertito). Uscita int8 I/Q a 16/(4*r2) Msps.
+ * Decimator: stage 1 = sum of 4 pairs with I and Q in the same register (offset binary: XOR 0x80200, two fields
+ * separated by masks), stage 2 = CIC of order 2 or 3 with decimation r2 = 2 or 4 at 4 Msps, then DC-removal filter
+ * and conjugation (the spectrum of the engine is inverted). int8 I/Q output at 16/(4*r2) Msps.
  */
 
 #define RING_MASK    (PDX_RX_PAIRS - 1u)
 #define BANK_A       1u                  /* 0x3FCC0000 */
 #define BANK_B       2u                  /* 0x3FCD0000 */
-#define UNIT_PAIRS   12288u              /* coppie per banco prima del cambio (0,77 ms) */
-#define GUARD        1024u               /* zona di segnaposto attorno alla fine prevista */
+#define UNIT_PAIRS   12288u              /* pairs per bank before the switch (0.77 ms) */
+#define GUARD        1024u               /* placeholder zone around the expected end */
 
 static inline volatile uint32_t *bank_ptr(unsigned b) { return (volatile uint32_t *)(0x3FCB0000u + b * 0x10000u); }
 
 typedef struct {
     uint32_t a1i, a2i, a3i, a1q, a2q, a3q, z1i, z2i, z3i, z1q, z2q, z3q;
-    int32_t dci, dcq;                    /* stima della continua (uscita dello stadio 2, <<8) */
+    int32_t dci, dcq;                    /* DC estimate (output of stage 2, <<8) */
     uint32_t ph, r2, order, shift, k, n_out, clip, primed;
-    uint32_t carry[16], nc;              /* coppie avanzate (meno di un blocco) */
-    uint32_t fast;                       /* percorso veloce CIC3 /16: dci/dcq = continua nel dominio dei pettini */
+    uint32_t carry[16], nc;              /* leftover pairs (less than a block) */
+    uint32_t fast;                       /* fast path CIC3 /16: dci/dcq = DC in the comb domain */
     uint16_t *out;
 } dec_t;
 
-/* uscita dello stadio 2 (una volta ogni r2 gruppi): pettini, continua, coniugazione, int8 */
+/* output of stage 2 (once every r2 groups): combs, DC, conjugation, int8 */
 static IRAM_ATTR __attribute__((noinline)) void comb_out(dec_t *d, uint32_t xi, uint32_t xq)
 {
     uint32_t ci = xi - d->z1i, cq = xq - d->z1q;
@@ -247,33 +247,33 @@ static IRAM_ATTR __attribute__((noinline)) void comb_out(dec_t *d, uint32_t xi, 
         ei = fi; eq = fq;
     }
     int32_t yi = (int32_t)ei, yq = (int32_t)eq;
-    if (d->primed < 8) {                 /* primi campioni: pettini e integratori in assestamento */
+    if (d->primed < 8) {                 /* first samples: combs and integrators settling */
         d->dci = yi << 8; d->dcq = yq << 8;
         d->primed++;
         return;
     }
-    d->dci += ((yi << 8) - d->dci) >> 12;    /* continua: costante di tempo 4096 campioni */
+    d->dci += ((yi << 8) - d->dci) >> 12;    /* DC: time constant 4096 samples */
     d->dcq += ((yq << 8) - d->dcq) >> 12;
     yi = (yi - (d->dci >> 8)) >> d->shift;
-    yq = -((yq - (d->dcq >> 8)) >> d->shift); /* coniugato: spettro dritto */
+    yq = -((yq - (d->dcq >> 8)) >> d->shift); /* conjugated: upright spectrum */
     if (yi > 127) { yi = 127; d->clip++; } else if (yi < -127) { yi = -127; d->clip++; }
     if (yq > 127) { yq = 127; d->clip++; } else if (yq < -127) { yq = -127; d->clip++; }
     if (d->k < d->n_out) d->out[d->k++] = (uint16_t)((uint8_t)yi | ((uint16_t)(uint8_t)yq << 8));
 }
 
-/* somma di 4 coppie (I e Q in campi separati, offset binario) -> valori con segno */
+/* sum of 4 pairs (I and Q in separate fields, offset binary) -> signed values */
 #define SUM4(w0, w1, w2, w3, si, sq) do {                                                                     \
         const uint32_t t0 = (w0) ^ 0x80200u, t1 = (w1) ^ 0x80200u, t2 = (w2) ^ 0x80200u, t3 = (w3) ^ 0x80200u; \
         si = ((t0 & 0x3FFu) + (t1 & 0x3FFu) + (t2 & 0x3FFu) + (t3 & 0x3FFu)) - 2048u;                        \
         sq = (((t0 & 0xFFC00u) + (t1 & 0xFFC00u) + (t2 & 0xFFC00u) + (t3 & 0xFFC00u)) >> 10) - 2048u;         \
     } while (0)
 
-/* decima n coppie contigue; lo stato resta nei registri durante il ciclo */
+/* decimates n contiguous pairs; the state stays in registers during the loop */
 static IRAM_ATTR __attribute__((noinline)) void dec_feed(dec_t *d, const volatile uint32_t *pv, uint32_t n)
 {
-    const uint32_t *p = (const uint32_t *)pv;            /* banco già lasciato dal motore: memoria normale */
+    const uint32_t *p = (const uint32_t *)pv;            /* bank already left by the engine: normal memory */
     __asm__ volatile("memw" ::: "memory");
-    while (d->nc && n) {                                  /* completa il gruppo lasciato a metà */
+    while (d->nc && n) {                                  /* completes the group left half done */
         d->carry[d->nc++] = *p++;
         n--;
         if (d->nc == 4) {
@@ -315,9 +315,9 @@ static IRAM_ATTR __attribute__((noinline)) void dec_feed(dec_t *d, const volatil
     while (n--) d->carry[d->nc++] = *p++;
 }
 
-/* ---- percorso veloce: CIC3, decimazione 16 (1 Msps), 16 coppie per giro, stato nei registri ---- */
+/* ---- fast path: CIC3, decimation 16 (1 Msps), 16 pairs per turn, state in registers ---- */
 
-#define M_OB 0x80200u                    /* complemento a 2 -> offset binario, I e Q insieme */
+#define M_OB 0x80200u                    /* two's complement -> offset binary, I and Q together */
 #define G4(i0, i1, i2, i3)                                                                             \
     do {                                                                                               \
         const uint32_t t0 = p[i0] ^ mob, t1 = p[i1] ^ mob, t2 = p[i2] ^ mob, t3 = p[i3] ^ mob;         \
@@ -328,7 +328,7 @@ static IRAM_ATTR __attribute__((noinline)) void dec_feed(dec_t *d, const volatil
         a1q += sq; a2q += a1q; a3q += a2q;                                                             \
     } while (0)
 
-/* nblk blocchi di 16 coppie contigue -> nblk campioni */
+/* nblk blocks of 16 contiguous pairs -> nblk samples */
 static IRAM_ATTR __attribute__((noinline)) void dec16_o3(dec_t *d, const uint32_t *p, uint32_t nblk)
 {
     uint32_t a1i = d->a1i, a2i = d->a2i, a3i = d->a3i, a1q = d->a1q, a2q = d->a2q, a3q = d->a3q;
@@ -341,7 +341,7 @@ static IRAM_ATTR __attribute__((noinline)) void dec16_o3(dec_t *d, const uint32_
         G4(8, 9, 10, 11);
         G4(12, 13, 14, 15);
         p += 16;
-        /* pettini (stato in memoria: una volta ogni 16 coppie) */
+        /* combs (state in memory: once every 16 pairs) */
         const uint32_t ci = a3i - d->z1i, cq = a3q - d->z1q;
         d->z1i = a3i; d->z1q = a3q;
         const uint32_t ei = ci - d->z2i, eq = cq - d->z2q;
@@ -349,7 +349,7 @@ static IRAM_ATTR __attribute__((noinline)) void dec16_o3(dec_t *d, const uint32_
         const uint32_t fi = ei - d->z3i, fq = eq - d->z3q;
         d->z3i = ei; d->z3q = eq;
         int32_t yi = ((int32_t)fi - d->dci) >> d->shift;
-        int32_t yq = -(((int32_t)fq - d->dcq) >> d->shift);    /* coniugato: spettro dritto */
+        int32_t yq = -(((int32_t)fq - d->dcq) >> d->shift);    /* conjugated: upright spectrum */
         yi = yi > 127 ? 127 : yi < -127 ? -127 : yi;
         yq = yq > 127 ? 127 : yq < -127 ? -127 : yq;
         *o++ = (uint16_t)((uint8_t)yi | ((uint16_t)(uint8_t)yq << 8));
@@ -357,7 +357,7 @@ static IRAM_ATTR __attribute__((noinline)) void dec16_o3(dec_t *d, const uint32_
     d->a1i = a1i; d->a2i = a2i; d->a3i = a3i; d->a1q = a1q; d->a2q = a2q; d->a3q = a3q;
 }
 
-/* n coppie contigue nel percorso veloce, con le coppie avanzate (meno di 16) tenute per il blocco seguente */
+/* n contiguous pairs in the fast path, with the leftover pairs (less than 16) kept for the next block */
 static IRAM_ATTR __attribute__((noinline)) void dec_feed16(dec_t *d, const volatile uint32_t *pv, uint32_t n)
 {
     const uint32_t *p = (const uint32_t *)pv;
@@ -375,11 +375,11 @@ static IRAM_ATTR __attribute__((noinline)) void dec_feed16(dec_t *d, const volat
     while (n--) d->carry[d->nc++] = *p++;
 }
 
-/* ---- percorso a due core: CIC3 /16, il core 0 calcola I, il core 1 calcola Q, sugli stessi blocchi ---- */
+/* ---- two-core path: CIC3 /16, core 0 computes I, core 1 computes Q, on the same blocks ---- */
 
 typedef struct {
     uint32_t a1, a2, a3, z1, z2, z3;
-    int32_t dc;                          /* continua nel dominio dei pettini */
+    int32_t dc;                          /* DC in the comb domain */
     uint32_t carry[16], nc, k, shift;
     int8_t *out;                         /* I: base + 0, Q: base + 1, passo 2 */
     uint32_t hb, ph;                     /* decimazione 32: mezza banda /2 dopo il CIC (500 ksps), fase 0/1 */
@@ -411,7 +411,7 @@ typedef struct {
     c->a1 = a1; c->a2 = a2; c->a3 = a3;
 
 static IRAM_ATTR __attribute__((noinline)) void ch16_i(ch_t *c, const uint32_t *p, uint32_t nblk) { CH16_BODY(EXT_I, 0) }
-/* Q negato: coniugato, lo spettro del motore è invertito */
+/* Q negated: conjugated, the spectrum of the engine is inverted */
 static IRAM_ATTR __attribute__((noinline)) void ch16_q(ch_t *c, const uint32_t *p, uint32_t nblk) { CH16_BODY(EXT_Q, 1) }
 
 /* decimazione 32 (Parrot, SR sotto 100 kS): dopo il CIC a 1 Msps una mezza banda a 7 coefficienti
@@ -468,7 +468,7 @@ static IRAM_ATTR __attribute__((noinline)) void ch_feed(ch_t *c, const uint32_t 
     while (n--) c->carry[c->nc++] = *p++;
 }
 
-/* lavoro per il core 1: segmenti del blocco da elaborare (Q) */
+/* work for core 1: segments of the block to be processed (Q) */
 static struct {
     volatile uint32_t seq, done, ready, stop;
     const uint32_t *p1, *p2;
@@ -494,7 +494,7 @@ static IRAM_ATTR __attribute__((noinline)) void core1_loop(void)
 
 static void core1_task(void *arg)
 {
-    taskENTER_CRITICAL(&core1_mux);                 /* interruzioni sospese sul core 1 per tutta la cattura */
+    taskENTER_CRITICAL(&core1_mux);                 /* interrupts suspended on core 1 for the whole capture */
     core1_loop();
     taskEXIT_CRITICAL(&core1_mux);
     job.ready = 2;
@@ -508,7 +508,7 @@ static IRAM_ATTR __attribute__((noinline)) void fill_sentinels(volatile uint32_t
     while (n--) { b[at] = SENTINEL; at = (at + 1u) & RING_MASK; }
 }
 
-/* media di I e Q (in 1/1024 di conteggio) su ~300 us catturati nel banco A, letto dopo lo stop */
+/* average of I and Q (in 1/1024 of a count) over ~300 us captured in bank A, read after the stop */
 static void rx_dc(int32_t *mi, int32_t *mq)
 {
     volatile uint32_t *bp = bank_ptr(BANK_A);
@@ -552,11 +552,11 @@ static IRAM_ATTR __attribute__((noinline)) uint32_t pingpong(dec_t *d, pdx_rx_st
         __asm__ volatile("memw" ::: "memory");
         const uint32_t wsw = REG(DUMP_WRITE_INDEX_REG) & RING_MASK;
         const uint32_t t0 = esp_cpu_get_cycle_count();
-        while (esp_cpu_get_cycle_count() - t0 < 480u) {}       /* 2 us: ultimi campioni in arrivo nel banco vecchio */
+        while (esp_cpu_get_cycle_count() - t0 < 480u) {}       /* 2 us: last samples arriving in the old bank */
         volatile uint32_t *bp = bank_ptr(cur);
         uint32_t e = (wsw - 64u) & RING_MASK, n = 0;
         while (bp[e] != SENTINEL && n < GUARD) { e = (e + 1u) & RING_MASK; n++; }
-        if (n >= GUARD) {                                       /* fine del blocco non trovata: diagnosi */
+        if (n >= GUARD) {                                       /* end of the block not found: diagnosis */
             rx_diag[0] = start; rx_diag[1] = wi; rx_diag[2] = wsw; rx_diag[3] = cur;
             uint32_t ns = 0;
             for (uint32_t j = 0; j < PDX_RX_PAIRS; j++) ns += bp[j] == SENTINEL;
@@ -572,7 +572,7 @@ static IRAM_ATTR __attribute__((noinline)) uint32_t pingpong(dec_t *d, pdx_rx_st
         const uint32_t count = (e - start) & RING_MASK;
         const uint32_t tp0 = esp_cpu_get_cycle_count();
         const uint32_t seg1 = PDX_RX_PAIRS - start < count ? PDX_RX_PAIRS - start : count;
-        if (d->fast) {                                          /* I sul core 0, Q sul core 1 */
+        if (d->fast) {                                          /* I on core 0, Q on core 1 */
             __asm__ volatile("memw" ::: "memory");
             job.p1 = (const uint32_t *)(bp + start); job.n1 = seg1;
             job.p2 = (const uint32_t *)bp; job.n2 = count - seg1;
@@ -589,9 +589,9 @@ static IRAM_ATTR __attribute__((noinline)) uint32_t pingpong(dec_t *d, pdx_rx_st
         }
         { const uint32_t tp = esp_cpu_get_cycle_count() - tp0; if (tp > rx_diag[11]) rx_diag[11] = tp; rx_diag[4] = ++units_done; }
         st->pairs_in += count;
-        fill_sentinels(bp, (e + 2u * UNIT_PAIRS - GUARD / 2u) & RING_MASK, GUARD);   /* fine del prossimo blocco qui */
+        fill_sentinels(bp, (e + 2u * UNIT_PAIRS - GUARD / 2u) & RING_MASK, GUARD);   /* end of the next block here */
         const uint32_t lag = ((REG(DUMP_WRITE_INDEX_REG) & RING_MASK) - e) & RING_MASK;
-        if (lag > PDX_RX_PAIRS - 2048u) { st->overruns++; return 2; }             /* troppo lento: banco nuovo pieno */
+        if (lag > PDX_RX_PAIRS - 2048u) { st->overruns++; return 2; }             /* too slow: new bank full */
         if (lag > st->max_lag) st->max_lag = lag;
         start = e;
         const unsigned t = cur; cur = nxt; nxt = t;
@@ -618,14 +618,14 @@ const char *pdx_rx_stream(int8_t *out, uint32_t n_out, unsigned decim, unsigned 
         int32_t mi, mq;
         rx_dc(&mi, &mq);
         st->dc_i = mi; st->dc_q = mq;
-        /* somma di 4 coppie + CIC3 /4: guadagno 4 x 64 = 256; la media è in 1/1024 di conteggio */
+        /* sum of 4 pairs + CIC3 /4: gain 4 x 64 = 256; the average is in 1/1024 of a count */
         memset(&ch_i, 0, sizeof(ch_i));
         memset((void *)&job, 0, sizeof(job));
         ch_i.dc = mi / 4; ch_i.shift = shift; ch_i.out = out;
         job.q.dc = mq / 4; job.q.shift = shift; job.q.out = out + 1;
         ch_i.hb = job.q.hb = decim == 32;
         if (xTaskCreatePinnedToCore(core1_task, "rx_q", 3072, NULL, configMAX_PRIORITIES - 1, NULL, 1) != pdPASS)
-            return "task del core 1 non creato";
+            return "core 1 task not created";
         while (job.ready != 1) vTaskDelay(1);
     }
     fill_sentinels(bank_ptr(BANK_A), 0, PDX_RX_PAIRS);
@@ -654,8 +654,8 @@ const char *pdx_rx_stream(int8_t *out, uint32_t n_out, unsigned decim, unsigned 
     double s2 = 0;
     for (uint32_t k = 0; k < 2u * d.k; k++) s2 += (double)out[k] * out[k];
     st->rms = d.k ? (float)sqrt(s2 / (2.0 * d.k)) : 0.0f;
-    if (r == 1) return "fine del blocco non trovata (segnaposto)";
-    if (r == 2) return "decimatore troppo lento: il motore ha riempito il banco successivo";
+    if (r == 1) return "end of the block not found (placeholder)";
+    if (r == 2) return "decimator too slow: the engine filled the next bank";
     return NULL;
 }
 
@@ -672,21 +672,21 @@ uint32_t pdx_rx_capture(uint32_t n, const uint32_t **data)
     REG(DUMP_BANK_SELECT_REG) = (REG(DUMP_BANK_SELECT_REG) & ~15u) | (1u << BANK_INDEX);
     __asm__ volatile("memw" ::: "memory");
     REG(DUMP_CTRL_REG) = ctrl | DUMP_CTRL_RUN;
-    /* 16384 coppie a 16 Msps = 1,024 ms: si ferma un po' prima del giro dell'anello */
+    /* 16384 pairs at 16 Msps = 1.024 ms: it stops a little before the ring turns over */
     const uint32_t t0 = esp_cpu_get_cycle_count();
     while ((REG(DUMP_WRITE_INDEX_REG) & (PDX_RX_PAIRS - 1u)) < n - 256u && esp_cpu_get_cycle_count() - t0 < 240000u * 5u) {
     }
     REG(DUMP_CTRL_REG) = ctrl;
     __asm__ volatile("memw" ::: "memory");
     REG(DUMP_BANK_SELECT_REG) &= ~15u;
-    esp_rom_delay_us(20);                                    /* ultimi campioni ancora in arrivo */
+    esp_rom_delay_us(20);                                    /* last samples still arriving */
     uint32_t written = 0;
     for (uint32_t i = 0; i < n; i++) written += BANK[i] != SENTINEL;
     *data = (const uint32_t *)BANK;
     return written;
 }
 
-/* diagnosi: quali banchi scrive il motore con un dato valore nel registro di selezione */
+/* diagnosis: which banks the engine writes with a given value in the selection register */
 void pdx_rx_banktest(uint32_t selval, uint32_t us, uint32_t counts[4], uint32_t *idx0, uint32_t *idx1)
 {
     for (unsigned b = 1; b <= 2; b++) fill_sentinels(bank_ptr(b), 0, PDX_RX_PAIRS);
@@ -710,7 +710,7 @@ void pdx_rx_banktest(uint32_t selval, uint32_t us, uint32_t counts[4], uint32_t 
     }
 }
 
-/* diagnosi: A per usA microsecondi, poi B per usB; indici prima/dopo il cambio e coppie scritte in ciascun banco */
+/* diagnosis: A for usA microseconds, then B for usB; indices before/after the switch and pairs written in each bank */
 void pdx_rx_switchtest(uint32_t usA, uint32_t usB, uint32_t out[8])
 {
     for (unsigned b = 1; b <= 2; b++) fill_sentinels(bank_ptr(b), 0, PDX_RX_PAIRS);
@@ -742,7 +742,7 @@ void pdx_rx_switchtest(uint32_t usA, uint32_t usB, uint32_t out[8])
     out[4] = na | (fa << 16); out[5] = la; out[6] = nb | (fb << 16); out[7] = lb;
 }
 
-/* misura del decimatore su dati fermi (banco A): cicli per coppia */
+/* measurement of the decimator on still data (bank A): cycles per pair */
 float pdx_rx_bench(unsigned decim, unsigned order, uint32_t reps)
 {
     static dec_t d;

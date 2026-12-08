@@ -1,7 +1,7 @@
-"""ESP32-S3_PDX Parrot (IZ7PDX, GPL-3.0) - carica una cattura .cs8 nella PSRAM della scheda (RXLOAD) e la decodifica
-con il ricevitore C del firmware (RXDEC), per il confronto con s2_rx.py.
+"""ESP32-S3_PDX Parrot (IZ7PDX, GPL-3.0) - loads a .cs8 capture into the PSRAM of the board (RXLOAD) and decodes it
+with the C receiver of the firmware (RXDEC), for the comparison with s2_rx.py.
 
-Uso: python rx_load.py COM5 out/tx1_2s.cs8 [--fs 1000000] [--sr 0] [--nodec]
+Usage: python rx_load.py COM5 out/tx1_2s.cs8 [--fs 1000000] [--sr 0] [--nodec]
 """
 import argparse
 import sys
@@ -23,7 +23,7 @@ def wait_line(p, key, timeout):
                 print(s, flush=True)
             if key in s:
                 return s
-    raise SystemExit(f"tempo scaduto aspettando {key}")
+    raise SystemExit(f"timeout waiting for {key}")
 
 
 def main():
@@ -43,7 +43,7 @@ def main():
     time.sleep(0.2)
     p.reset_input_buffer()
     p.write(f"RXLOAD {len(data)} {a.fs}\n".encode())
-    wait_line(p, "RXLOAD pronto", 5)
+    wait_line(p, "RXLOAD ready", 5)
     time.sleep(0.3)
     p.baudrate = 230400
     time.sleep(0.2)
@@ -63,16 +63,16 @@ def main():
                 break
             retries += 1
         else:
-            raise SystemExit(f"blocco {b} non accettato")
+            raise SystemExit(f"block {b} not accepted")
         if b % 100 == 0:
-            print(f"  blocco {b}/{nblk} ({time.time() - t0:.0f} s)", flush=True)
+            print(f"  block {b}/{nblk} ({time.time() - t0:.0f} s)", flush=True)
     time.sleep(0.05)
     p.baudrate = 115200
-    wait_line(p, "RXLOAD fine", 30)
-    print(f"caricati {len(data)} byte in {time.time() - t0:.0f} s, ripetizioni {retries}")
+    wait_line(p, "RXLOAD end", 30)
+    print(f"loaded {len(data)} bytes in {time.time() - t0:.0f} s, retries {retries}")
     if not a.nodec:
         p.write(f"RXDEC {a.sr}\n".encode())
-        wait_line(p, "RXDEC risultato", 180)
+        wait_line(p, "RXDEC result", 180)
     p.close()
 
 

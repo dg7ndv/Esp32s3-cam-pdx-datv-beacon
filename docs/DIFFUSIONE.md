@@ -1,54 +1,54 @@
-# Diffusione del progetto
+# Dissemination of the project
 
-Dove presentare **ESP32-S3-CAM_PDX DATV Beacon** dopo la pubblicazione su GitHub, con che cosa e in che ordine.
-Materiale pronto in `docs/presentazione/`: una presentazione per lingua (Markdown + PDF) con l'invito a collaborare.
+Where to present **ESP32-S3-CAM_PDX DATV Beacon** after the publication on GitHub, with what and in which order.
+Material ready in `docs/presentazione/`: one presentation per language (Markdown + PDF) with the invitation to collaborate.
 
-## Materiale da allegare ai messaggi
+## Material to attach to the messages
 
-| Materiale | File |
+| Material | File |
 |---|---|
-| Presentazione nella lingua del gruppo | `docs/presentazione/ESP32-S3-CAM_PDX_DATV_Beacon_<lingua>.pdf` (it, en, de, es, fr, pt, nl, pl, el, ja, ar) |
-| Documento completo (italiano) | `docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf` |
-| Foto della ricezione (MER 26 dB) | `docs/img/test_mer_20261030/05_m9.6dB_MER26.0.jpg` |
-| Spettro a 333 kS | `docs/img/spettro_2375_333k.jpg` |
-| Monoscopio di Halloween (video) | `docs/media/halloween.mp4` |
-| Pagina web dal telefono | `docs/img/web_it.png`, `docs/img/web_en.png` |
+| Presentation in the language of the group | `docs/presentazione/ESP32-S3-CAM_PDX_DATV_Beacon_<language>.pdf` (it, en, de, es, fr, pt, nl, pl, el, ja, ar) |
+| Complete document | `docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf` |
+| Photo of the reception (MER 26 dB) | `docs/img/test_mer_20261030/05_m9.6dB_MER26.0.jpg` |
+| Spectrum at 333 kS | `docs/img/spettro_2375_333k.jpg` |
+| Halloween test card (video) | `docs/media/halloween.mp4` |
+| Web page from the phone | `docs/img/web_it.png`, `docs/img/web_en.png` |
 
-## Canali
+## Channels
 
-### Italia
+### Italy
 
-| Canale | Come | Note |
+| Channel | How | Notes |
 |---|---|---|
-| **ARI** — Associazione Radioamatori Italiani ([ari.it](https://www.ari.it)) | notizia per il sito e proposta di articolo per **RadioRivista** | contatto della redazione da cercare sul sito ARI (non trovato con la ricerca) |
-| **ATV Italia** | post nel gruppo / pagina | indirizzo da confermare da parte di IZ7PDX |
-| **ARI Fidenza** ([arifidenza.it](https://www.arifidenza.it)) | messaggio alla sezione, attiva da tempo nella sperimentazione ATV | verificare il canale attuale (sito / social) |
-| Gruppi Facebook italiani di DATV, QO-100 e radioamatori | post con foto, video di Halloween e PDF italiano | scegliere i gruppi in cui IZ7PDX è già iscritto |
-| Gruppi ATV regionali (piemontese-ligure, lombardo, triveneto, emiliano, toscano-laziale, pugliese) | contatto diretto | elenco dei gruppi da [qsl.net/i/ik1hgi](https://qsl.net/i/ik1hgi/atv/xxtxhgi.htm) |
+| **ARI** — Associazione Radioamatori Italiani ([ari.it](https://www.ari.it)) | news item for the site and proposal of an article for **RadioRivista** | contact of the editorial office to be looked up on the ARI site (not found with the search) |
+| **ATV Italia** | post in the group / page | address to be confirmed by IZ7PDX |
+| **ARI Fidenza** ([arifidenza.it](https://www.arifidenza.it)) | message to the section, active for a long time in ATV experimentation | check the current channel (site / social) |
+| Italian Facebook groups on DATV, QO-100 and radio amateurs | post with photos, Halloween video and the Italian PDF | choose the groups that IZ7PDX has already joined |
+| Regional ATV groups (Piedmont-Liguria, Lombardy, Triveneto, Emilia, Tuscany-Lazio, Apulia) | direct contact | list of the groups from [qsl.net/i/ik1hgi](https://qsl.net/i/ik1hgi/atv/xxtxhgi.htm) |
 
-### Internazionale
+### International
 
-| Canale | Come | Note |
+| Channel | How | Notes |
 |---|---|---|
-| **BATC** — British Amateur Television Club, forum ([forum.batc.org.uk](https://forum.batc.org.uk)) | nuovo argomento nella sezione DATV / Portsdown, PDF inglese | il punto di riferimento mondiale della DATV; wiki con Portsdown e Minitiouner |
-| **CQ-DATV** (rivista elettronica gratuita della comunità BATC) | proposta di articolo | indirizzo per gli articoli da chiedere sul forum BATC |
-| **AMSAT-DL** forum ([forum.amsat-dl.org](https://forum.amsat-dl.org)) | post nella sezione QO-100 | interessante per l'uso con transverter verso 2,4 GHz |
-| **DARC — referato AGAF** (Germania, amateur TV) | messaggio con il PDF tedesco | AGAF è oggi un referato del DARC |
-| **REF** (Francia) | messaggio / bollettino con il PDF francese | |
-| Associazioni nazionali per le altre lingue | PDF nella lingua: URE (Spagna), REP (Portogallo), VERON (Paesi Bassi), PZK (Polonia), RAAG (Grecia), JARL (Giappone), associazioni dei paesi arabi | canali DATV specifici da individuare |
-| **Hackaday** (segnalazione di un progetto) | "tip" con link al repository | pubblica spesso progetti ESP32 per radioamatori |
-| Reddit r/amateurradio, r/esp32 | post con foto e link | |
-| **QRZ.com** | pagina di IZ7PDX con link al progetto | |
+| **BATC** — British Amateur Television Club, forum ([forum.batc.org.uk](https://forum.batc.org.uk)) | new topic in the DATV / Portsdown section, English PDF | the world reference for DATV; wiki with Portsdown and Minitiouner |
+| **CQ-DATV** (free electronic magazine of the BATC community) | proposal of an article | address for the articles to be asked on the BATC forum |
+| **AMSAT-DL** forum ([forum.amsat-dl.org](https://forum.amsat-dl.org)) | post in the QO-100 section | interesting for use with a transverter towards 2.4 GHz |
+| **DARC — AGAF section** (Germany, amateur TV) | message with the German PDF | AGAF is today a section of the DARC |
+| **REF** (France) | message / bulletin with the French PDF | |
+| National associations for the other languages | PDF in the language: URE (Spain), REP (Portugal), VERON (Netherlands), PZK (Poland), RAAG (Greece), JARL (Japan), associations of the Arab countries | specific DATV channels to be identified |
+| **Hackaday** (submission of a project) | "tip" with link to the repository | often publishes ESP32 projects for radio amateurs |
+| Reddit r/amateurradio, r/esp32 | post with photos and link | |
+| **QRZ.com** | page of IZ7PDX with link to the project | |
 
-## Ordine consigliato
+## Recommended order
 
-1. **Giorno 0** — release v1.0.0 su GitHub (con PDF e video di Halloween).
-2. **Giorno 0–1** — forum BATC (inglese) e gruppi italiani (ATV Italia, ARI Fidenza, Facebook).
-3. **Giorno 2–3** — ARI (notizia + proposta per RadioRivista), AMSAT-DL, CQ-DATV.
-4. **Giorno 3–7** — associazioni estere con il PDF nella loro lingua, Hackaday, Reddit.
-5. **Sempre** — rispondere alle domande, raccogliere segnalazioni e prove in aria nelle Issues / Discussions.
+1. **Day 0** — release v1.0.0 on GitHub (with PDF and Halloween video).
+2. **Day 0–1** — BATC forum (English) and Italian groups (ATV Italia, ARI Fidenza, Facebook).
+3. **Day 2–3** — ARI (news + proposal for RadioRivista), AMSAT-DL, CQ-DATV.
+4. **Day 3–7** — foreign associations with the PDF in their language, Hackaday, Reddit.
+5. **Always** — answer questions, collect reports and on-air tests in the Issues / Discussions.
 
-## Testo breve per i social (italiano)
+## Short text for social media (Italian, for the Italian groups — kept in Italian because it is the text to be posted)
 
 Happy Halloween a tutti !!! Questo è il mio ultimo progetto: una scheda con telecamera basata sulla nuova  ESP32-S3 (no C3 !) , economica, che si trasforma in un trasmettitore DVB-S2 completo (telecamera inclusa nel kit)!
 Il trasmettitore Wi-Fi del chip funge da modulatore I/Q, mentre la codifica video H.264/H.265, il multiplexing TS e la codifica DVB-S2 vengono gestiti interamente dalla scheda.
@@ -73,13 +73,13 @@ https://github.com/Photoluis/esp32s3-cam-pdx-datv-beacon
 73 de IZ7PDX
 
 
-## Fonti della ricerca (30/10/2026)
+## Sources of the research (30/10/2026)
 
-- [BATC](https://batc.org.uk/), [forum BATC](https://forum.batc.org.uk/viewtopic.php?p=27715), [wiki BATC — Portsdown](https://wiki.batc.org.uk/The_Portsdown_Transmitter)
-- [CQ-DATV sul forum BATC](https://forum.batc.org.uk/viewtopic.php?p=23321)
-- [AMSAT-DL — bandplan QO-100 WB](https://amsat-dl.org/en/p4-a-wb-transponder-bandplan-and-operating-guidelines/)
+- [BATC](https://batc.org.uk/), [BATC forum](https://forum.batc.org.uk/viewtopic.php?p=27715), [BATC wiki — Portsdown](https://wiki.batc.org.uk/The_Portsdown_Transmitter)
+- [CQ-DATV on the BATC forum](https://forum.batc.org.uk/viewtopic.php?p=23321)
+- [AMSAT-DL — QO-100 WB bandplan](https://amsat-dl.org/en/p4-a-wb-transponder-bandplan-and-operating-guidelines/)
 - [DARC — AGAF ATV news](https://www.darc.de/en/der-club/referate/agaf/aktuelles/)
 - [REF](https://en.wikipedia.org/wiki/R%C3%A9seau_des_%C3%89metteurs_Fran%C3%A7ais)
 - [ARI — RadioRivista](https://www.ari.it/component/content/article/57-inbacheca/8713-leditoriale-di-maggio.html)
-- [Gruppi ATV italiani (IK1HGI)](https://qsl.net/i/ik1hgi/atv/xxtxhgi.htm)
-- [Hackaday — progetti ESP32](https://hackaday.com/tag/ESP32/page/37/)
+- [Italian ATV groups (IK1HGI)](https://qsl.net/i/ik1hgi/atv/xxtxhgi.htm)
+- [Hackaday — ESP32 projects](https://hackaday.com/tag/ESP32/page/37/)

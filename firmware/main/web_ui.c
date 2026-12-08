@@ -1,6 +1,6 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Access point Wi-Fi e server HTTP di configurazione. Il server gira sul core 1; le modifiche passano da pdx_cfg_set(),
- * con gli stessi controlli del comando SET della seriale. */
+ * Wi-Fi access point and HTTP configuration server. The server runs on core 1; changes go through pdx_cfg_set(),
+ * with the same checks as the SET command of the serial port. */
 #include "web_ui.h"
 
 #include <stdio.h>
@@ -91,7 +91,7 @@ bool pdx_web_sta(void) { return server != NULL && sta_mode; }
 const char *pdx_web_ip(void) { return sta_mode ? sta_ip : "192.168.4.1"; }
 int64_t pdx_web_last_access_us(void) { return last_access_us; }
 
-/* ------------------------------------------------------------ risposte */
+/* ------------------------------------------------------------ responses */
 
 static int cfg_json(char *b, size_t n)
 {
@@ -204,7 +204,7 @@ static void url_decode(char *s)
     *o = 0;
 }
 
-/* POST /api/set  corpo "chiave=valore&chiave=valore" (form urlencoded) */
+/* POST /api/set  body "key=value&key=value" (urlencoded form) */
 static esp_err_t h_set(httpd_req_t *r)
 {
     client_seen = true;
@@ -251,14 +251,14 @@ static esp_err_t h_save(httpd_req_t *r)
     const bool ok = pdx_cfg_save(cfg) && pdx_tele_save() && pdx_seq_save() && pdx_xtal_save() && pdx_ext_save();
     pdx_cfg_unlock();
     if (ok) pdx_led_confirm(); else pdx_led_activity();
-    return send_json(r, ok ? "{\"ok\":true,\"msg\":\"configurazione salvata\"}" : "{\"ok\":false,\"msg\":\"errore NVS\"}");
+    return send_json(r, ok ? "{\"ok\":true,\"msg\":\"configuration saved\"}" : "{\"ok\":false,\"msg\":\"NVS error\"}");
 }
 
 static esp_err_t h_defaults(httpd_req_t *r)
 {
     pdx_cfg_lock();
     char pass[sizeof(cfg->ap_pass)];
-    strcpy(pass, cfg->ap_pass);                              /* la password resta: non si perde l'accesso */
+    strcpy(pass, cfg->ap_pass);                              /* the password stays: access is not lost */
     pdx_cfg_defaults(cfg);
     strcpy(cfg->ap_pass, pass);
     char calls[PDX_TELE_CALLS][12];                         /* anche i nominativi autorizzati restano */
@@ -274,10 +274,10 @@ static esp_err_t h_defaults(httpd_req_t *r)
     memcpy(ex.sd, pdx_ext.sd, sizeof(ex.sd));
     pdx_ext = ex;
     pdx_cfg_unlock();
-    return send_json(r, "{\"ok\":true,\"msg\":\"valori predefiniti (non ancora salvati)\"}");
+    return send_json(r, "{\"ok\":true,\"msg\":\"default values (not saved yet)\"}");
 }
 
-/* tipo di file dalla query: ?kind=video | ?kind=image */
+/* file type from the query: ?kind=video | ?kind=image */
 static bool query_kind(httpd_req_t *r, pdx_media_t *m)
 {
     char q[32], v[8];
@@ -295,12 +295,12 @@ static esp_err_t media_reply(httpd_req_t *r, pdx_media_t m, const char *err)
     if (err) snprintf(out, sizeof(out), "{\"ok\":false,\"msg\":\"%s\"}", err);
     else {
         pdx_media_describe(m, d, sizeof(d));
-        snprintf(out, sizeof(out), "{\"ok\":true,\"msg\":\"caricato: %s\"}", d);
+        snprintf(out, sizeof(out), "{\"ok\":true,\"msg\":\"loaded: %s\"}", d);
     }
     return send_json(r, out);
 }
 
-/* POST /api/upload?kind=video|image, corpo = file binario (PDXES001 dal PC, PDXIMG01 preparato dalla pagina) */
+/* POST /api/upload?kind=video|image, body = binary file (PDXES001 from the PC, PDXIMG01 prepared by the page) */
 static esp_err_t h_upload(httpd_req_t *r)
 {
     client_seen = true;
@@ -312,24 +312,24 @@ static esp_err_t h_upload(httpd_req_t *r)
     for (int left = r->content_len; !e && left > 0;) {
         const int k = httpd_req_recv(r, (char *)buf, left < (int)sizeof(buf) ? left : (int)sizeof(buf));
         if (k == HTTPD_SOCK_ERR_TIMEOUT) continue;
-        if (k <= 0) { e = "connessione interrotta"; break; }
+        if (k <= 0) { e = "connection interrupted"; break; }
         e = pdx_media_write(buf, (uint32_t)k);
         left -= k;
     }
     const char *e2 = pdx_media_write_end();
     if (!e) e = e2;
-    if (e) pdx_media_erase_user(m);                  /* un file a metà non deve restare in flash */
+    if (e) pdx_media_erase_user(m);                  /* a half file must not remain in flash */
     return media_reply(r, m, e);
 }
 
-/* POST /api/erase?kind=video|image: cancella un file personalizzato (quelli standard non si possono cancellare) */
+/* POST /api/erase?kind=video|image: erases a custom file (the standard ones cannot be erased) */
 static esp_err_t h_erase(httpd_req_t *r)
 {
     pdx_media_t m;
     if (!query_kind(r, &m)) return send_json(r, "{\"ok\":false,\"msg\":\"kind=video|image\"}");
     const char *e = pdx_media_erase_user(m);
-    return send_json(r, e ? "{\"ok\":false,\"msg\":\"cancellazione non riuscita\"}"
-                          : "{\"ok\":true,\"msg\":\"file personalizzato cancellato\"}");
+    return send_json(r, e ? "{\"ok\":false,\"msg\":\"erase failed\"}"
+                          : "{\"ok\":true,\"msg\":\"custom file erased\"}");
 }
 
 /* POST /api/seqtest: prova dei relè SENZA RF (TX 2 s, poi RX). Il server web gira solo a TX ferma. */
@@ -541,17 +541,17 @@ static esp_err_t h_start(httpd_req_t *r)
 {
     pdx_led_activity();
     start_request = true;
-    return send_json(r, "{\"ok\":true,\"msg\":\"beacon in partenza: il Wi-Fi si spegne. Per fermarlo premere BOOT.\"}");
+    return send_json(r, "{\"ok\":true,\"msg\":\"beacon starting: the Wi-Fi switches off. Press BOOT to stop it.\"}");
 }
 
-/* ------------------------------------------------------------ access point e server */
+/* ------------------------------------------------------------ access point and server */
 
-/* un telefono che si collega all'access point conta come pagina aperta: annulla la partenza automatica e la ripresa
- * del ciclo (06/11: l'iPhone si collegava ma il beacon ripartiva prima che la pagina si aprisse) */
+/* a phone that connects to the access point counts as an open page: it cancels the automatic start and the resumption
+ * of the cycle (06/11: the iPhone connected but the beacon restarted before the page opened) */
 static void on_sta(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg; (void)base; (void)data;
-    if (id == WIFI_EVENT_AP_STACONNECTED) { client_seen = true; pdx_led_activity(); printf("WEB telefono collegato all'access point\n"); }
+    if (id == WIFI_EVENT_AP_STACONNECTED) { client_seen = true; pdx_led_activity(); printf("WEB phone connected to the access point\n"); }
 }
 
 bool pdx_web_start(void)
@@ -635,5 +635,5 @@ void pdx_web_stop(void)
     if (sntp_on) { esp_netif_sntp_deinit(); sntp_on = false; }
     if (sta_mode) { esp_wifi_disconnect(); sta_mode = false; sta_got_ip = false; }
     pdx_rf_wifi_null();
-    printf("WEB access point spento (Wi-Fi nello stato del modulatore)\n");
+    printf("WEB access point off (Wi-Fi in the modulator state)\n");
 }

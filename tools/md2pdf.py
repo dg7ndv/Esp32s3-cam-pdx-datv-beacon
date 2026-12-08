@@ -1,4 +1,4 @@
-"""ESP32-S3-CAM_PDX DATV Beacon - PDF della documentazione dai file Markdown di docs/ (stesso testo del repository).
+"""ESP32-S3-CAM_PDX DATV Beacon - PDF of the documentation from the Markdown files of docs/ (same text as the repository).
 
 Uso: python md2pdf.py [-o ../docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf]     documento completo del progetto
      python md2pdf.py --presentazioni                                   presentazioni, un PDF per lingua
@@ -19,7 +19,7 @@ from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 PARTS = [("PROGETTO.md", None),
-         ("MONOSCOPIO.md", "Appendice A"),
+         ("MONOSCOPIO.md", "Appendix A"),
          ("TEST_MER_20261030.md", "Appendice B")]
 
 CSS = """
@@ -53,7 +53,7 @@ a { color: #0b6fa4; text-decoration: none; }
 
 
 def inline(s: str) -> str:
-    """grassetto, codice, immagini, collegamenti (testo già senza HTML)"""
+    """bold, code, images, links (text already without HTML)"""
     codes = []
 
     def keep_code(m):
@@ -74,7 +74,7 @@ def table(rows: list[str]) -> str:
     cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
     align = ["r" if c.endswith(":") and not c.startswith(":") else "" for c in cells[1]]
     out = ["<table>"]
-    if any(cells[0]):                                    # intestazione vuota ("| | |") = tabella senza titoli
+    if any(cells[0]):                                    # empty header ("| | |") = table without headings
         out.append("<tr>" + "".join(f'<th class="{align[i] if i < len(align) else ""}">{inline(c)}</th>'
                                     for i, c in enumerate(cells[0])) + "</tr>")
     for r in cells[2:]:
@@ -146,18 +146,18 @@ def find_browser() -> str:
     for n in ("msedge", "google-chrome", "chromium", "chrome"):
         if shutil.which(n):
             return shutil.which(n)
-    raise SystemExit("serve Microsoft Edge o Google Chrome per stampare il PDF")
+    raise SystemExit("Microsoft Edge or Google Chrome is needed to print the PDF")
 
 
 PROJECT = "ESP32-S3-CAM_PDX DATV Beacon"
 RTL = {"ar"}
 PRES_DIR = DOCS / "presentazione"
-# indirizzo del repository nelle presentazioni: variabile d'ambiente PDX_REPO_URL (finché non c'è, il nome proposto)
+# address of the repository in the presentations: environment variable PDX_REPO_URL (until there is one, the proposed name)
 REPO_URL = os.environ.get("PDX_REPO_URL", "https://github.com/Photoluis/esp32s3-cam-pdx-datv-beacon")
 
 
 def print_pdf(page: str, base: Path, output: Path) -> None:
-    """stampa in PDF una pagina HTML; base = cartella da cui si risolvono le immagini"""
+    """prints an HTML page to PDF; base = folder from which the images are resolved"""
     with tempfile.NamedTemporaryFile("w", suffix=".html", dir=base, delete=False, encoding="utf-8") as f:
         f.write(page)
         tmp = Path(f.name)
@@ -194,7 +194,7 @@ def html_page(body: str, lang: str, title: str) -> str:
 def build_project(output: Path) -> None:
     body = ['<div class="cover"><div class="tag">DVB-S2 · 2300–2450 MHz · ESP32-S3</div>'
             f'<h1>{PROJECT}</h1>'
-            '<div class="sub">Trasmettitore DVB-S2 autonomo con camera, su una sola scheda</div>'
+            '<div class="sub">Autonomous DVB-S2 transmitter with camera, on a single board</div>'
             '<img src="img/test_mer_20261030/05_m9.6dB_MER26.0.jpg" alt="">'
             '<div class="who"><b>Luigi D\'Arcangelo, IZ7PDX</b></div><div class="lic">2026 · GPL-3.0</div></div>']
     for name, tag in PARTS:
@@ -219,7 +219,7 @@ def build_scheda(output: Path) -> None:
 
 
 def build_presentations() -> None:
-    """docs/presentazione/PRESENTAZIONE_xx.md -> ESP32-S3-CAM_PDX_DATV_Beacon_xx.pdf (una per lingua)"""
+    """docs/presentazione/PRESENTAZIONE_xx.md -> ESP32-S3-CAM_PDX_DATV_Beacon_xx.pdf (one per language)"""
     for md_file in sorted(PRES_DIR.glob("PRESENTAZIONE_*.md")):
         lang = md_file.stem.split("_")[-1].lower()
         md = md_file.read_text(encoding="utf-8").replace("{{REPO}}", REPO_URL)

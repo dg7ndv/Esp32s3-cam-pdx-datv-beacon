@@ -1,5 +1,5 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Temperatura del chip (vedi chip_temp.h). */
+ * Chip temperature (see chip_temp.h). */
 #include "chip_temp.h"
 
 #include <math.h>

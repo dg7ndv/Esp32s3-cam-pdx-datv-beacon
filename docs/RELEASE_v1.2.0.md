@@ -1,9 +1,5 @@
 # ESP32-S3-CAM_PDX DATV Beacon v1.2.0
 
-*Release notes — English first, italiano più sotto.*
-
-## English
-
 **What's new**
 - **Parrot mode:** during the cycle pauses the beacon listens on its own frequency (±200 kHz), receives a DVB-S2 QPSK
   station up to 500 kS, decodes it on the ESP32-S3 itself (our own DVB-S2 receiver: detection, timing, PL header, LDPC,
@@ -45,44 +41,6 @@ still image only up to 500 kS; output power in dBm not yet calibrated.
 
 **Licensed radio amateurs only**, on the frequencies and at the power allowed by your licence, always with a suitable
 output filter. A station that answers by itself is an automatic station: check your licence. 73 de IZ7PDX
-
-## Italiano
-
-**Novità**
-- **Modo Parrot:** nelle pause del ciclo il beacon ascolta sulla propria frequenza (±200 kHz), riceve una stazione
-  DVB-S2 QPSK fino a 500 kS, la decodifica sull'ESP32-S3 (ricevitore DVB-S2 nostro: rilevamento, sincronismo, PL
-  header, LDPC, TS, SDT), legge il nominativo e **risponde in aria** con QSO, MER, margine D, livello RF, SR, FEC e
-  scarto, più un riquadro con la costellazione ricevuta (o l'immagine ricevuta per le stazioni H.264 Baseline). Provato
-  in aria con un Portsdown 4: 333 kS MER 18,6–20,1 dB, 500 kS MER 13,5 dB. Guida: `docs/PARROT_GUIDE_it.md`.
-- **Schema del ciclo** nella pagina web (11 lingue): TX / ascolto / pausa in scala, passi di un QSO, percentuali e
-  istruzioni per il corrispondente, aggiornato mentre si scrive.
-- **LED a semaforo:** verde = ricezione, giallo = standby, rosso lampeggiante = TX (più veloce a livello più alto),
-  verde veloce = nominativo ricevuto, giallo lento = impostazioni salvate, breve verde = comando ricevuto.
-- **Modi dal vivo in 16:9** (camera, PiP, immagine fissa, risposta del Parrot: H.264 320x180); fondi della
-  sovrimpressione trasparenti al 50%.
-- **Camera ribaltabile** in orizzontale e in verticale.
-- **Pulsante di STOP su GPIO0** (BOOT, o un pulsante esterno verso GND); dopo ogni TX o stop la scheda riparte in
-  configurazione, così l'access point accetta sempre la password.
-- Le impostazioni salvate dalla v1.1.0 vengono convertite da sole (Parrot spento).
-
-**Aggiornare conservando le impostazioni:** installazione dal browser senza *Erase device*, oppure
-`2_UPDATE_firmware_only.bat`, oppure il comando esptool con `..._v1.2.0_app_0x10000.bin` a **`0x10000`**.
-
-**Correzione per le v1.0.0 / v1.1.0:** il loro `…_app_only.bin`, scritto a `0x0`, copre anche l'area delle impostazioni
-e **cancella le impostazioni** (i monoscopi personalizzati restano), al contrario di quanto dicevano le loro note;
-l'installatore dal browser della v1.1.0 faceva lo stesso. Dalla v1.2.0 l'aggiornamento scrive solo il firmware a
-`0x10000` e l'installatore dal browser scrive le parti separate. Verificato su una scheda: aggiornamento, ritorno alla
-v1.1.0 e di nuovo v1.2.0, impostazioni conservate.
-
-**Tornare alla v1.1.0:** scrivere il firmware v1.1.0; la v1.1.0 non legge le impostazioni della v1.2.0 (parte con i
-valori predefiniti) ma non le cancella: tornando alla v1.2.0 ci sono ancora.
-
-**Limiti noti:** soglia di rilevamento del Parrot circa 10 dB sopra il rumore; immagine nel riquadro solo per le stazioni
-H.264 Baseline (costellazione per H.264 Main/High e H.265); MER letto a 500 kS qualche dB più basso che a 333 kS;
-camera / PiP / immagine solo fino a 500 kS; potenza in dBm non ancora tarata.
-
-**Solo per radioamatori con licenza**, sulle frequenze e con le potenze consentite, sempre con un filtro sull'uscita.
-Una stazione che risponde da sola è una stazione automatica: verificate la vostra licenza. 73 de IZ7PDX
 
 ## SHA-256
 

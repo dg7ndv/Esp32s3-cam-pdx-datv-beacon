@@ -1,5 +1,5 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Configurazione del beacon (NVS, spazio "beacon", chiave "cfg") e ciclo autonomo. */
+ * Beacon configuration (NVS, namespace "beacon", key "cfg") and autonomous cycle. */
 #include "beacon_cfg.h"
 
 #include <math.h>
@@ -62,13 +62,13 @@ int pdx_parse_amp(const char *s)
 
 void pdx_cfg_defaults(pdx_cfg_t *c)
 {
-    /* 2375 MHz: segmento DATV dei 13 cm, lontano dai multipli dei clock di quarzo (40 MHz) e di flash/PSRAM (80 MHz) */
+    /* 2375 MHz: DATV segment of the 13 cm band, away from multiples of the crystal clock (40 MHz) and of flash/PSRAM (80 MHz) */
     *c = (pdx_cfg_t){
         .version = PDX_CFG_VERSION, .auto_tx = 0, .freq_khz = 2375000, .amp = 200, .dci = 0, .dcq = 0,
         .mono_s = 60, .cam_s = 60, .pause_s = 0, .boot_wait_s = 30, .callsign = "NOCALL", .ap_pass = "beacon13cm",
         .mono_src = PDX_MONO_STD, .cam_mode = PDX_CAMMODE_PIP, .pip_bg = 0, .ovl = 1, .fec = "3/4",
         .lo_khz = 0, .xvtr = PDX_XVTR_SUM, .telem = 1,
-        .locator = "",         /* nessun locatore di fabbrica (come NOCALL): ognuno imposta il proprio */
+        .locator = "",         /* no factory locator (like NOCALL): everyone sets their own */
         .parrot_on = 0, .parrot_reply = 60, .parrot_stab = 3,
     };
 #if CONFIG_PDX_BOARD_XIAO_S3
@@ -107,8 +107,8 @@ const char *pdx_cfg_telemetry(const pdx_cfg_t *c, uint32_t cycle)
 
 const char *pdx_cfg_provider(const pdx_cfg_t *c, uint32_t if_khz)
 {
-    /* "BEACON 2375.000 MHz JN80PS": il locatore va anche nella SDT, così il ricevitore lo mostra pure con il monoscopio
-     * standard (precodificato, senza sovrimpressione) */
+    /* "BEACON 2375.000 MHz JN80PS": the locator also goes into the SDT, so the receiver shows it even with the
+     * standard test card (precoded, without overlay) */
     static char s[40];
     snprintf(s, sizeof(s), "BEACON %.3f MHz%s%s", pdx_cfg_final_khz(c, if_khz, NULL) / 1000.0, c->locator[0] ? " " : "",
              c->locator);
@@ -125,8 +125,8 @@ bool pdx_cfg_load(pdx_cfg_t *c)
     const esp_err_t e = nvs_get_blob(h, NVS_KEY, &tmp, &len);
     nvs_close(h);
     if (e != ESP_OK) return false;
-    /* versioni precedenti: la struttura salvata arriva fino ai campi di allora (con il riempimento finale), i campi
-     * nuovi prendono i valori predefiniti */
+    /* previous versions: the saved structure only reaches the fields of that time (with the trailing padding), the
+     * new fields take the default values */
     const size_t old_len = tmp.version == 2 ? offsetof(pdx_cfg_t, mono_src)
                          : tmp.version == 3 ? offsetof(pdx_cfg_t, lo_khz)
                          : tmp.version == 4 ? offsetof(pdx_cfg_t, locator)
@@ -143,7 +143,7 @@ bool pdx_cfg_load(pdx_cfg_t *c)
     tmp.callsign[sizeof(tmp.callsign) - 1] = 0;
     tmp.ap_pass[sizeof(tmp.ap_pass) - 1] = 0;
     tmp.locator[sizeof(tmp.locator) - 1] = 0;
-    /* la prima v1.2.0-dev salvava questi byte a zero (erano riservati) */
+    /* the first v1.2.0-dev saved these bytes as zero (they were reserved) */
     if (tmp.parrot_reply < 10 || tmp.parrot_reply > 250) tmp.parrot_reply = 60;
     if (tmp.parrot_stab > 30) tmp.parrot_stab = 3;
 #if CONFIG_PDX_BOARD_XIAO_S3
@@ -171,11 +171,11 @@ void pdx_cfg_print(const pdx_cfg_t *c)
     bool inv;
     const uint64_t fin = pdx_cfg_final_khz(c, c->freq_khz, &inv);
     if (c->lo_khz)
-        printf("CFG transverter: IF %.3f MHz, OL %.3f MHz, finale %s = %.3f MHz%s\n", c->freq_khz / 1000.0,
+        printf("CFG transverter: IF %.3f MHz, LO %.3f MHz, final %s = %.3f MHz%s\n", c->freq_khz / 1000.0,
                c->lo_khz / 1000.0, c->xvtr == PDX_XVTR_DIFF ? "|OL-IF|" : "OL+IF", fin / 1000.0,
-               inv ? " (spettro invertito dal mixer: compensato)" : "");
+               inv ? " (spectrum inverted by the mixer: compensated)" : "");
     if (pdx_cfg_sr(c) > PDX_LIVE_SR_MAX && (c->cam_s || c->mono_src == PDX_MONO_USR_IMAGE || c->mono_src == PDX_MONO_LIVE))
-        printf("ATTENZIONE a %u kS camera, PiP e immagine non sono disponibili: si trasmette il monoscopio standard\n",
+        printf("WARNING at %u kS camera, PiP and image are not available: the standard test card is transmitted\n",
                (unsigned)(pdx_cfg_sr(c) / 1000u));
     if (pdx_cfg_sr(c) < 125000u && c->mono_s && (c->mono_src == PDX_MONO_STD || c->mono_src == PDX_MONO_USR_VIDEO || c->mono_src == PDX_MONO_SD))
         printf("ATTENZIONE a %u kS il monoscopio precodificato non sta nel TS: monosrc LIVE o IMAGE (immagine fissa, "
@@ -187,16 +187,16 @@ void pdx_cfg_print(const pdx_cfg_t *c)
            c->mono_s, c->cam_mode == PDX_CAMMODE_PIP ? "PIP" : "FULL", c->cam_s, c->pause_s,
            c->pip_bg ? "IMAGE" : "STD", c->ovl ? "ON" : "OFF", c->boot_wait_s,
            c->led == PDX_LED_OFF ? "OFF" : c->led == PDX_LED_MIN ? "MIN" : "NORMAL", c->telem ? "ON" : "OFF", c->callsign,
-           c->locator[0] ? c->locator : "-", c->cam_flip & PDX_CAMFLIP_H ? " ribaltata H" : "",
-           c->cam_flip & PDX_CAMFLIP_V ? " ribaltata V" : (c->cam_flip ? "" : " dritta"));
-    printf("CFG Parrot %s: ascolto nelle pause, risposta %u s, stabilizzazione %u s\n", c->parrot_on ? "ON" : "OFF",
+           c->locator[0] ? c->locator : "-", c->cam_flip & PDX_CAMFLIP_H ? " flipped H" : "",
+           c->cam_flip & PDX_CAMFLIP_V ? " flipped V" : (c->cam_flip ? "" : " upright"));
+    printf("CFG Parrot %s: listening in the pauses, reply %u s, settling %u s\n", c->parrot_on ? "ON" : "OFF",
            c->parrot_reply, c->parrot_stab);
     if (c->parrot_on && c->pause_s < PDX_PARROT_PAUSE_MIN)
-        printf("ATTENZIONE Parrot acceso con pausa %u s: serve una pausa di almeno %u s per ascoltare\n", c->pause_s,
+        printf("WARNING Parrot on with pause %u s: a pause of at least %u s is needed to listen\n", c->pause_s,
                (unsigned)PDX_PARROT_PAUSE_MIN);
 }
 
-/* QTH locator Maidenhead: AA00 o AA00AA (campo A-R, quadrato 0-9, sottoquadrato A-X); salvato in maiuscolo */
+/* QTH locator Maidenhead: AA00 or AA00AA (field A-R, square 0-9, subsquare A-X); saved in upper case */
 static bool locator_ok(const char *s)
 {
     const size_t n = strlen(s);
@@ -233,17 +233,17 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         if (e == value || *e || khz < PDX_RF_FMIN_KHZ || khz > PDX_RF_FMAX_KHZ) return "freq 2300.000..2450.000 MHz";
         c->freq_khz = khz;
     } else if (!strcasecmp(key, "amp") || !strcasecmp(key, "level")) {
-        /* level: dB teorici (0 = massimo, fino a -40); amp: ampiezza 1..480 o anche dB con il suffisso "dB" */
+        /* level: theoretical dB (0 = maximum, down to -40); amp: amplitude 1..480 or also dB with the suffix "dB" */
         char tmp[16];
         snprintf(tmp, sizeof(tmp), "%s%s", value, !strcasecmp(key, "level") && !strpbrk(value, "dD") ? "dB" : "");
         const int a = pdx_parse_amp(tmp);
-        if (a < 1 || pdx_amp_to_level(a) > PDX_LEVEL_CFG_MAX_DB + 0.05) return "livello da -40 a -5 dB";
+        if (a < 1 || pdx_amp_to_level(a) > PDX_LEVEL_CFG_MAX_DB + 0.05) return "level from -40 to -5 dB";
         c->amp = (int16_t)a;
     } else if (!strcasecmp(key, "dci") || !strcasecmp(key, "dcq")) {
         if (!parse_int(value, -100, 100, &v)) return "dc -100..100";
         if (!strcasecmp(key, "dci")) c->dci = (int16_t)v; else c->dcq = (int16_t)v;
     } else if (!strcasecmp(key, "mono") || !strcasecmp(key, "cam") || !strcasecmp(key, "pause")) {
-        if (!parse_int(value, 0, 3600, &v)) return "secondi 0..3600";
+        if (!parse_int(value, 0, 3600, &v)) return "seconds 0..3600";
         if (!strcasecmp(key, "mono")) c->mono_s = (uint16_t)v;
         else if (!strcasecmp(key, "cam")) {
 #if CONFIG_PDX_BOARD_XIAO_S3
@@ -257,11 +257,11 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         c->boot_wait_s = (uint16_t)v;
     } else if (!strcasecmp(key, "call")) {
         const size_t n = strlen(value);
-        if (n < 3 || n >= sizeof(c->callsign)) return "QRZ da 3 a 15 caratteri";
+        if (n < 3 || n >= sizeof(c->callsign)) return "CALL from 3 to 15 characters";
         for (size_t i = 0; i < n; i++)
             if (!((value[i] >= 'A' && value[i] <= 'Z') || (value[i] >= 'a' && value[i] <= 'z') ||
                   (value[i] >= '0' && value[i] <= '9') || value[i] == '/' || value[i] == '-'))
-                return "QRZ: lettere, cifre, / e -";
+                return "CALL: letters, digits, / and -";
         strcpy(c->callsign, value);
         for (char *p = c->callsign; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
     } else if (!strcasecmp(key, "sr")) {                 /* kS/s: 40 50 66 100 125 250 333 500 1000 */
@@ -270,16 +270,16 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         while (k < PDX_SR_N && SR_TAB[k] / 1000u != (uint32_t)v) k++;          /* 66 = 66666 S/s */
         if (k == PDX_SR_N) return "sr 40 50 66 100 125 250 333 500 1000 (kS)";
         c->sr_sel = (uint8_t)k;
-    } else if (!strcasecmp(key, "loc")) {                /* "" o "-" = nessun locatore */
+    } else if (!strcasecmp(key, "loc")) {                /* "" or "-" = no locator */
         if (!value[0] || !strcmp(value, "-")) c->locator[0] = 0;
-        else if (!locator_ok(value)) return "locatore Maidenhead di 4 o 6 caratteri (es. JN80 o JN80PS), - per toglierlo";
+        else if (!locator_ok(value)) return "Maidenhead locator of 4 or 6 characters (e.g. JN80 or JN80PS), - to remove it";
         else {
             strcpy(c->locator, value);
             for (char *p = c->locator; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
         }
     } else if (!strcasecmp(key, "appass")) {
         const size_t n = strlen(value);
-        if (n < 8 || n >= sizeof(c->ap_pass)) return "password access point da 8 a 23 caratteri";
+        if (n < 8 || n >= sizeof(c->ap_pass)) return "access point password from 8 to 23 characters";
         strcpy(c->ap_pass, value);
     } else if (!strcasecmp(key, "monosrc")) {
         if (!strcasecmp(value, "std")) c->mono_src = PDX_MONO_STD;
@@ -306,7 +306,7 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         while (i < sizeof(ok) / sizeof(ok[0]) && strcmp(value, ok[i])) i++;
         if (i == sizeof(ok) / sizeof(ok[0])) return "fec 1/2 3/5 2/3 3/4 4/5 5/6 8/9 9/10";
         strcpy(c->fec, ok[i]);
-    } else if (!strcasecmp(key, "lo")) {                 /* oscillatore locale esterno in MHz, 0 = nessun mixer */
+    } else if (!strcasecmp(key, "lo")) {                 /* external local oscillator in MHz, 0 = no mixer */
         char *e;
         const double f = pdx_strtod_dec(value, &e);
         if (e == value || *e || f < 0.0 || f * 1000.0 > PDX_LO_MAX_KHZ) return "lo 0..100000 MHz (0 = nessun mixer)";
@@ -321,7 +321,7 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         else if (!strcasecmp(value, "off")) c->led = PDX_LED_OFF;
         else return "led NORMAL/MIN/OFF";
         pdx_led_set_mode(c->led);
-    } else if (!strcasecmp(key, "camh") || !strcasecmp(key, "camv")) {   /* camera ribaltata in orizzontale / verticale */
+    } else if (!strcasecmp(key, "camh") || !strcasecmp(key, "camv")) {   /* camera flipped horizontally / vertically */
         const uint8_t bit = !strcasecmp(key, "camh") ? PDX_CAMFLIP_H : PDX_CAMFLIP_V;
         if (!strcasecmp(value, "on") || !strcmp(value, "1")) c->cam_flip |= bit;
         else if (!strcasecmp(value, "off") || !strcmp(value, "0")) c->cam_flip &= (uint8_t)~bit;
@@ -341,12 +341,12 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value)
         else if (!strcasecmp(value, "diff")) c->xvtr = PDX_XVTR_DIFF;
         else return "xvtr SUM (OL+IF) / DIFF (|OL-IF|)";
     } else {
-        return "chiavi: auto freq sr fec level amp dci dcq mono monosrc cam cammode pipbg ovl pause wait call loc appass lo xvtr led telem camh camv parrot preply pstab";
+        return "keys: auto freq sr fec level amp dci dcq mono monosrc cam cammode pipbg ovl pause wait call loc appass lo xvtr led telem camh camv parrot preply pstab";
     }
     return NULL;
 }
 
-/* attesa a TX spenta, interrotta dallo stop */
+/* wait with TX off, interrupted by the stop */
 static bool wait_s(uint32_t s, pdx_rf_abort_fn abort_fn)
 {
     const int64_t end = esp_timer_get_time() + (int64_t)s * 1000000;
@@ -430,18 +430,18 @@ static bool segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, uint32_t secs
                          .freq_khz = fin, .es = pdx_media_map(PDX_MEDIA_ES_STD, NULL)};
     pdx_rf_set_invert(inv);
     pdx_cam_set_flip(c->cam_flip & PDX_CAMFLIP_H, c->cam_flip & PDX_CAMFLIP_V);
-    lc.telem = pdx_cfg_telemetry(c, cycle);              /* letta qui, prima della TX */
+    lc.telem = pdx_cfg_telemetry(c, cycle);              /* read here, before the TX */
     const uint8_t *usr_img = pdx_media_map(PDX_MEDIA_IMG_USR, NULL);
     if (mono) {
         lc.video = PDX_LV_ES;
         if (c->mono_src == PDX_MONO_USR_VIDEO) {
             const uint8_t *v = pdx_media_map(PDX_MEDIA_ES_USR, NULL);
             if (v) lc.es = v;
-            else printf("BEACON video personalizzato assente: monoscopio standard\n");
+            else printf("BEACON custom video missing: standard test card\n");
         } else if (c->mono_src == PDX_MONO_USR_IMAGE) {
             if (usr_img) { lc.video = PDX_LV_IMG; lc.bg = usr_img; }
-            else printf("BEACON immagine personalizzata assente: monoscopio standard\n");
-        } else if (c->mono_src == PDX_MONO_LIVE) {        /* barre standard con i dati in sovrimpressione */
+            else printf("BEACON custom image missing: standard test card\n");
+        } else if (c->mono_src == PDX_MONO_LIVE) {        /* standard bars with the data as overlay */
             lc.video = PDX_LV_IMG;
             lc.bg = pdx_media_map(PDX_MEDIA_IMG_STD, NULL);
             lc.ovl_full = true;
@@ -473,7 +473,7 @@ static bool segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, uint32_t secs
     printf("BEACON ciclo %u: %s %.3f MHz SR %u kS FEC %s livello %.1f dB per %u s\n", (unsigned)cycle,
            pdx_live_video_name(lc.video), c->freq_khz / 1000.0, (unsigned)(lc.sr / 1000u), c->fec, pdx_amp_to_level(c->amp),
            (unsigned)(want / 1000u));
-    if (c->lo_khz) printf("BEACON frequenza finale dopo il mixer %.3f MHz%s\n", fin / 1000.0, inv ? " (spettro compensato)" : "");
+    if (c->lo_khz) printf("BEACON final frequency after the mixer %.3f MHz%s\n", fin / 1000.0, inv ? " (spectrum compensated)" : "");
     fflush(stdout);
     const char *why = NULL;
     pdx_led_tx(pdx_amp_to_level(c->amp));
@@ -530,13 +530,13 @@ static bool segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, uint32_t secs
         }
     }
     if (why) {
-        printf("BEACON ERR %s: segmento saltato\n", why);
+        printf("BEACON ERR %s: segment skipped\n", why);
         return true;
     }
     *sent = true;
     const pdx_rf_stats_t *st = pdx_rf_last_stats();
-    const float temp = pdx_temp_read();                   /* a TX appena spenta: per seguire il riscaldamento dal registro */
-    printf("BEACON TX OFF dopo %u ms (buffer vuoto %u, campioni in ritardo %u) TEMP %.1f C\n", (unsigned)ms,
+    const float temp = pdx_temp_read();                   /* just after TX off: to follow the heating from the log */
+    printf("BEACON TX OFF after %u ms (empty buffer %u, late samples %u) TEMP %.1f C\n", (unsigned)ms,
            (unsigned)st->underruns, (unsigned)st->late, isnan(temp) ? -99.0 : (double)temp);
     return ms + 50u >= want;
 }
@@ -544,7 +544,7 @@ static bool segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, uint32_t secs
 uint32_t pdx_beacon_run(const pdx_cfg_t *c, pdx_rf_abort_fn tx_abort, pdx_pause_fn pause_fn)
 {
     if (!c->mono_s && !c->cam_s) {
-        printf("BEACON niente da trasmettere: monoscopio e camera a 0 s\n");
+        printf("BEACON nothing to transmit: test card and camera at 0 s\n");
         return 0;
     }
     for (uint32_t cycle = 1;; cycle++) {
@@ -552,11 +552,11 @@ uint32_t pdx_beacon_run(const pdx_cfg_t *c, pdx_rf_abort_fn tx_abort, pdx_pause_
         if (c->mono_s && !segment(c, cycle, true, c->mono_s, tx_abort, &sent, NULL, NULL, NULL)) return cycle - 1;
         if (c->cam_s && !segment(c, cycle, false, c->cam_s, tx_abort, &sent, NULL, NULL, NULL)) return cycle - 1;
         if (!sent) {
-            printf("BEACON nessun segmento trasmesso: ciclo fermato\n");
+            printf("BEACON no segment transmitted: cycle stopped\n");
             return cycle - 1;
         }
         if (c->pause_s) {
-            printf("BEACON pausa %u s (TX spenta)\n", c->pause_s);
+            printf("BEACON pause %u s (TX off)\n", c->pause_s);
             fflush(stdout);
             if (pause_fn ? !pause_fn(c, c->pause_s) : !wait_s(c->pause_s, NULL)) return cycle;
         }

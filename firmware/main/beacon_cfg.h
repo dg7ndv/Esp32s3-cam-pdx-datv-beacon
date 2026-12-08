@@ -1,5 +1,5 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Configurazione del beacon salvata in NVS e ciclo autonomo (monoscopio / camera / pausa). */
+ * Beacon configuration saved in NVS and autonomous cycle (test card / camera / pause). */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -9,39 +9,39 @@
 
 typedef struct {
     uint16_t version;
-    uint8_t auto_tx;        /* 1 = all'accensione parte da solo dopo boot_wait_s */
+    uint8_t auto_tx;        /* 1 = at power-on it starts by itself after boot_wait_s */
     uint8_t reserved;
     uint32_t freq_khz;      /* 2300000..2450000 */
     int16_t amp;            /* 1..PDX_RF_AMP_MAX */
-    int16_t dci, dcq;       /* correzione DC del modulatore */
-    uint16_t mono_s;        /* durata del monoscopio in ogni ciclo, s (0 = saltato) */
-    uint16_t cam_s;         /* durata della diretta camera in ogni ciclo, s (0 = saltata) */
-    uint16_t pause_s;       /* TX spenta tra un ciclo e l'altro, s */
-    uint16_t boot_wait_s;   /* attesa prima della partenza automatica, s (minimo 10) */
+    int16_t dci, dcq;       /* DC correction of the modulator */
+    uint16_t mono_s;        /* duration of the test card in each cycle, s (0 = skipped) */
+    uint16_t cam_s;         /* duration of the live camera in each cycle, s (0 = skipped) */
+    uint16_t pause_s;       /* TX off between one cycle and the next, s */
+    uint16_t boot_wait_s;   /* wait before the automatic start, s (minimum 10) */
     char callsign[16];
-    char ap_pass[24];       /* password WPA2 dell'access point di configurazione (8..23 caratteri) */
-    /* dalla versione 3 */
-    uint8_t mono_src;       /* PDX_MONO_*: monoscopio standard, video personalizzato, immagine personalizzata */
-    uint8_t cam_mode;       /* PDX_CAMMODE_*: camera a pieno schermo o in PiP sul monoscopio */
-    uint8_t pip_bg;         /* sfondo del PiP: 0 standard, 1 immagine personalizzata */
-    uint8_t ovl;            /* sovrimpressione con QRZ e frequenza sui video dal vivo */
-    char fec[6];            /* "1/2" ... "9/10" (DVB-S2 QPSK, frame normali con pilot) */
-    /* dalla versione 4: uscita usata come IF verso un mixer esterno (transverter) */
-    uint32_t lo_khz;        /* oscillatore locale esterno, kHz (0 = nessun mixer: si trasmette sulla IF) */
-    uint8_t xvtr;           /* PDX_XVTR_*: frequenza finale = OL + IF oppure |OL - IF| */
-    uint8_t led;            /* PDX_LED_*: 0 normale, 1 minimo, 2 spento (era riservato: 0 nelle configurazioni salvate) */
-    uint8_t telem;          /* riga di telemetria in sovrimpressione: temperatura del chip, accensione, ciclo */
-    uint8_t sr_sel;         /* PDX_SR_*: symbol rate (era riservato: 0 = 333 kS anche nelle configurazioni salvate prima) */
-    /* dalla versione 5 */
-    char locator[8];        /* QTH locator Maidenhead (4 o 6 caratteri, "" = non mostrato) */
-    /* dalla versione 6 (v1.2.0) */
-    uint8_t cam_flip;       /* bit 0: camera ribaltata in orizzontale, bit 1: in verticale */
-    uint8_t parrot_on;      /* Parrot: ascolto durante le pause del ciclo, risposta con QRZ e QRK */
-    uint8_t parrot_reply;   /* durata della risposta, s (10..250) */
-    uint8_t parrot_stab;    /* attesa tra il segnale trovato e la cattura, s (0..30) */
+    char ap_pass[24];       /* WPA2 password of the configuration access point (8..23 characters) */
+    /* since version 3 */
+    uint8_t mono_src;       /* PDX_MONO_*: standard test card, custom video, custom image */
+    uint8_t cam_mode;       /* PDX_CAMMODE_*: camera full screen or as PiP on the test card */
+    uint8_t pip_bg;         /* PiP background: 0 standard, 1 custom image */
+    uint8_t ovl;            /* overlay with callsign and frequency on the live videos */
+    char fec[6];            /* "1/2" ... "9/10" (DVB-S2 QPSK, normal frames with pilots) */
+    /* since version 4: output used as IF towards an external mixer (transverter) */
+    uint32_t lo_khz;        /* external local oscillator, kHz (0 = no mixer: transmit on the IF) */
+    uint8_t xvtr;           /* PDX_XVTR_*: final frequency = LO + IF or |LO - IF| */
+    uint8_t led;            /* PDX_LED_*: 0 normal, 1 minimum, 2 off (was reserved: 0 in the saved configurations) */
+    uint8_t telem;          /* telemetry line in the overlay: chip temperature, power-on time, cycle */
+    uint8_t sr_sel;         /* PDX_SR_*: symbol rate (was reserved: 0 = 333 kS also in the configurations saved before) */
+    /* since version 5 */
+    char locator[8];        /* QTH locator Maidenhead (4 or 6 characters, "" = not shown) */
+    /* since version 6 (v1.2.0) */
+    uint8_t cam_flip;       /* bit 0: camera flipped horizontally, bit 1: vertically */
+    uint8_t parrot_on;      /* Parrot: listening during the cycle pauses, reply with QRZ and QRK */
+    uint8_t parrot_reply;   /* duration of the reply, s (10..250) */
+    uint8_t parrot_stab;    /* wait between the signal found and the capture, s (0..30) */
 } pdx_cfg_t;
 
-#define PDX_PARROT_PAUSE_MIN 30u   /* pausa minima consigliata con il Parrot: occhiate + cattura + decodifica ~25 s */
+#define PDX_PARROT_PAUSE_MIN 30u   /* minimum recommended pause with the Parrot: peeks + capture + decoding ~25 s */
 
 #define PDX_CAMFLIP_H 1u
 #define PDX_CAMFLIP_V 2u
@@ -55,33 +55,33 @@ enum { PDX_SR_333, PDX_SR_125, PDX_SR_250, PDX_SR_500, PDX_SR_1000, PDX_SR_40, P
 uint32_t pdx_cfg_sr(const pdx_cfg_t *c);   /* symbol rate in S/s */
 
 #define PDX_LO_MAX_KHZ 100000000u   /* 100 GHz */
-/* frequenza finale in aria per una IF; *inverted = spettro invertito dal mixer (OL sopra la IF, prodotto differenza) */
+/* final on-air frequency for an IF; *inverted = spectrum inverted by the mixer (LO above the IF, difference product) */
 uint64_t pdx_cfg_final_khz(const pdx_cfg_t *c, uint32_t if_khz, bool *inverted);
-/* nome del fornitore nella SDT, con la frequenza finale ("BEACON 10368.250 MHz"): il ricevitore lo mostra */
+/* provider name in the SDT, with the final frequency ("BEACON 10368.250 MHz"): the receiver shows it */
 const char *pdx_cfg_provider(const pdx_cfg_t *c, uint32_t if_khz);
-/* riga di telemetria per la sovrimpressione ("TEMP 41C  UP 3h12m  CYCLE 5"); NULL se disattivata */
+/* telemetry line for the overlay ("TEMP 41C  UP 3h12m  CYCLE 5"); NULL if disabled */
 const char *pdx_cfg_telemetry(const pdx_cfg_t *c, uint32_t cycle);
 enum { PDX_CAMMODE_FULL, PDX_CAMMODE_PIP };
 
-/* livello di uscita in dB TEORICI rispetto al massimo (ampiezza PDX_RF_AMP_MAX = 0 dB, -6 dB = metà ampiezza):
- * il valore 1..480 è l'ampiezza digitale del DAC; i dBm reali sul connettore richiedono una taratura misurata */
+/* output level in THEORETICAL dB relative to the maximum (amplitude PDX_RF_AMP_MAX = 0 dB, -6 dB = half amplitude):
+ * the value 1..480 is the digital amplitude of the DAC; the real dBm at the connector require a measured calibration */
 #define PDX_LEVEL_MIN_DB (-40.0)
-#define PDX_LEVEL_CFG_MAX_DB (-5.0)   /* massimo per il beacon: oltre comincia la compressione (prova del 30/10) */
+#define PDX_LEVEL_CFG_MAX_DB (-5.0)   /* maximum for the beacon: beyond it compression starts (test of 30/10) */
 int pdx_level_to_amp(double db);
 double pdx_amp_to_level(int amp);
-/* "-7.6", "-7.6dB" o "0dB" = livello in dB; un numero positivo senza "dB" = ampiezza 1..480; -1 se non valido */
+/* "-7.6", "-7.6dB" or "0dB" = level in dB; a positive number without "dB" = amplitude 1..480; -1 if invalid */
 int pdx_parse_amp(const char *s);
 
 void pdx_cfg_defaults(pdx_cfg_t *c);
-bool pdx_cfg_load(pdx_cfg_t *c);          /* false = nessuna configurazione salvata (restano i valori predefiniti) */
+bool pdx_cfg_load(pdx_cfg_t *c);          /* false = no saved configuration (the default values remain) */
 bool pdx_cfg_save(const pdx_cfg_t *c);
 void pdx_cfg_print(const pdx_cfg_t *c);
-/* SET <chiave> <valore>: restituisce NULL se riuscito, altrimenti il motivo */
+/* SET <key> <value>: returns NULL on success, otherwise the reason */
 const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value);
 
-/* ciclo del beacon fino allo stop: tx_abort è chiamata dentro i cicli di modulazione (deve leggere solo registri),
- * idle_abort nelle pause; restituisce il numero di cicli completati */
-/* pausa tra un ciclo e l'altro (s secondi, TX spenta): false se fermata. Con il Parrot acceso ascolta e può riavviare */
+/* beacon cycle until stop: tx_abort is called inside the modulation loops (it must read registers only),
+ * idle_abort in the pauses; returns the number of completed cycles */
+/* pause between one cycle and the next (s seconds, TX off): false if stopped. With the Parrot on it listens and may restart */
 typedef bool (*pdx_pause_fn)(const pdx_cfg_t *c, uint32_t s);
 uint32_t pdx_beacon_run(const pdx_cfg_t *c, pdx_rf_abort_fn tx_abort, pdx_pause_fn pause_fn);
 /* un segmento del ciclo (monoscopio o camera) di secs secondi, usato anche dagli slot sincronizzati; false se la TX

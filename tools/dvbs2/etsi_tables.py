@@ -1,21 +1,21 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - tabelle DVB-S2 estratte dalla norma ETSI EN 302 307-1 V1.4.1.
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - DVB-S2 tables extracted from the standard ETSI EN 302 307-1 V1.4.1.
 
-Legge il testo della norma (estratto dal PDF con pypdf in ref/etsi/en302307.txt), ricostruisce le tabelle degli indirizzi
-degli accumulatori di parità LDPC (annessi B e C) e le salva in ldpc_tables.json. Ogni tabella è verificata:
-  1. numero di righe = k_ldpc / 360;
-  2. le righe hanno due lunghezze (le prime "lunghe", in sequenza continua, poi 3, ognuna a inizio riga del testo);
-  3. tutti gli indirizzi sono < n_ldpc - k_ldpc;
-  4. solo frame normali: ogni classe di resto modulo q riceve lo stesso numero di indirizzi (grado dei nodi di controllo
-     costante); alcuni codici corti non sono regolari e per loro vale il confronto con un codificatore indipendente.
+Reads the text of the standard (extracted from the PDF with pypdf into ref/etsi/en302307.txt), rebuilds the tables of the addresses
+of the LDPC parity accumulators (annexes B and C) and saves them in ldpc_tables.json. Every table is verified:
+  1. number of rows = k_ldpc / 360;
+  2. the rows have two lengths (the first "long" ones, in continuous sequence, then 3, each at the start of a text line);
+  3. all the addresses are < n_ldpc - k_ldpc;
+  4. normal frames only: every remainder class modulo q receives the same number of addresses (constant degree of the check nodes);
+     some short codes are not regular and for them the comparison with an independent encoder applies.
 
-Uso: python etsi_tables.py ../../ref/etsi/en302307.txt
+Usage: python etsi_tables.py ../../ref/etsi/en302307.txt
 """
 import json
 import re
 import sys
 from pathlib import Path
 
-# (rate, K_bch, N_bch = k_ldpc, t) dalle tabelle 5a e 5b della norma
+# (rate, K_bch, N_bch = k_ldpc, t) from tables 5a and 5b of the standard
 NORMAL = {
     "1/4": (16008, 16200, 12), "1/3": (21408, 21600, 12), "2/5": (25728, 25920, 12), "1/2": (32208, 32400, 12),
     "3/5": (38688, 38880, 12), "2/3": (43040, 43200, 10), "3/4": (48408, 48600, 12), "4/5": (51648, 51840, 12),
@@ -34,26 +34,26 @@ NOISE = re.compile(r"^(ETSI|=====PAGE|\s*$)")
 
 
 def fmt(n: int) -> str:
-    """numero con lo spazio delle migliaia, come nella norma (48408 -> '48 408')."""
+    """number with the thousands space, as in the standard (48408 -> '48 408')."""
     s = str(n)
     return s if n < 1000 else f"{s[:-3]} {s[-3:]}"
 
 
 def check_params(text: str) -> None:
-    """i parametri scritti qui sopra devono comparire nelle tabelle 5a/5b del testo."""
+    """the parameters written above must appear in tables 5a/5b of the text."""
     for table, frame in ((NORMAL, "5a"), (SHORT, "5b")):
         for rate, (kb, nb, t) in table.items():
             pat = re.compile(rf"^{re.escape(rate)}\s+{fmt(kb)}\s+{fmt(nb)}\s+{t}\b", re.M)
             if not pat.search(text):
-                raise SystemExit(f"tabella {frame}: parametri di {rate} ({kb}, {nb}, t={t}) non trovati nel testo")
+                raise SystemExit(f"table {frame}: parameters of {rate} ({kb}, {nb}, t={t}) not found in the text")
 
 
-# numeri spezzati dall'estrazione del testo, verificati sull'immagine della pagina del PDF:
-# (annesso, rate): [(righe del testo estratte, riga corretta)]
+# numbers split by the text extraction, verified on the image of the PDF page:
+# (annex, rate): [(extracted text rows, corrected row)]
 FIXES = {
-    ("B", "5/6"): [([[29, 734], [7, 8027]], [29, 7347, 8027])],   # pagina 48, ultima riga della tabella B.9
-    ("B", "8/9"): [([[10, 534], [8, 5619]], [10, 5348, 5619])],   # pagina 49, ultima riga della tabella B.10
-    ("B", "9/10"): [([[4, 515], [5, 3858]], [4, 5155, 3858])],    # pagina 50, terza colonna della tabella B.11
+    ("B", "5/6"): [([[29, 734], [7, 8027]], [29, 7347, 8027])],   # page 48, last row of table B.9
+    ("B", "8/9"): [([[10, 534], [8, 5619]], [10, 5348, 5619])],   # page 49, last row of table B.10
+    ("B", "9/10"): [([[4, 515], [5, 3858]], [4, 5155, 3858])],    # page 50, third column of table B.11
 }
 
 
@@ -64,20 +64,20 @@ def apply_fixes(out):
             n = len(bad)
             hits = [i for i in range(len(rows) - n + 1) if rows[i:i + n] == bad]
             if len(hits) != 1:
-                raise SystemExit(f"correzione {key} {bad}: trovata {len(hits)} volte (attesa 1)")
+                raise SystemExit(f"correction {key} {bad}: found {len(hits)} times (expected 1)")
             rows[hits[0]:hits[0] + n] = [good]
     return out
 
 
 def collect(lines):
-    """righe numeriche di ogni tabella dell'annesso B e C: {(annex, rate): [[numeri], ...]}."""
+    """numeric rows of every table of annex B and C: {(annex, rate): [[numbers], ...]}."""
     out, cur = {}, None
     for line in lines:
         m = TITLE.match(line.strip())
         if m:
             cur = (m.group(1), m.group(3))
             if cur in out:
-                raise SystemExit(f"tabella {cur} ripetuta")
+                raise SystemExit(f"table {cur} repeated")
             out[cur] = []
             continue
         if line.startswith("Annex") and cur and cur[0] == "C" and cur[1] == "8/9":
@@ -86,7 +86,7 @@ def collect(lines):
             continue
         toks = line.split()
         if not toks or not all(t.isdigit() for t in toks):
-            if out[cur]:            # fine della tabella (testo dopo i numeri)
+            if out[cur]:            # end of the table (text after the numbers)
                 cur = None
             continue
         out[cur].append([int(t) for t in toks])
@@ -94,12 +94,12 @@ def collect(lines):
 
 
 def rebuild(text_lines, rows, long_len):
-    """ricostruisce rows righe: le prime r1 da long_len numeri, poi da 3. Nel PDF i numeri delle righe lunghe scorrono come
-    un unico testo (gli a capo non coincidono con la fine delle righe, vedi tabella B.2 a pagina 41), quindi la sequenza si
-    divide in ordine. Le righe da 3 invece stanno una per riga di testo: lì ogni riga deve cominciare a inizio riga.
-    None se la divisione non è coerente."""
+    """rebuilds rows rows: the first r1 of long_len numbers, then of 3. In the PDF the numbers of the long rows run like
+    a single text (the line breaks do not coincide with the end of the rows, see table B.2 on page 41), so the sequence is
+    divided in order. The rows of 3 instead are one per text line: there every row must begin at the start of a line.
+    None if the division is not consistent."""
     n = sum(len(tl) for tl in text_lines)
-    if long_len == 3:                      # tabella con sole righe da 3 (es. C.8, rate 4/5 corto)
+    if long_len == 3:                      # table with rows of 3 only (e.g. C.8, rate 4/5 short)
         if n != 3 * rows:
             return None
         r1 = 0
@@ -125,13 +125,13 @@ def verify(rows, n_k, q, balanced):
     for r in rows:
         for x in r:
             if x >= n_k:
-                return f"indirizzo {x} >= {n_k}"
+                return f"address {x} >= {n_k}"
     counts = [0] * q
     for r in rows:
         for x in r:
             counts[x % q] += 1
     if balanced and len(set(counts)) != 1:
-        return f"classi di resto non bilanciate: min {min(counts)} max {max(counts)}"
+        return f"unbalanced remainder classes: min {min(counts)} max {max(counts)}"
     return None
 
 
@@ -145,12 +145,12 @@ def main():
         for rate in rates:
             lines = raw.get((annex, rate))
             if not lines:
-                raise SystemExit(f"tabella {annex} {rate} non trovata")
+                raise SystemExit(f"table {annex} {rate} not found")
             kldpc = params[rate][1]
             n_k = nldpc - kldpc
             q = n_k // 360
             nrows = kldpc // 360
-            # la riga lunga è la riga di testo più lunga della tabella; solo se non basta si provano tutte le lunghezze
+            # the long row is the longest text row of the table; only if that is not enough are all the lengths tried
             sols = []
             for L in [max(len(tl) for tl in lines)] + list(range(3, 20)):
                 rows = rebuild(lines, nrows, L)
@@ -159,20 +159,20 @@ def main():
                 if len(sols) == 1 and L == max(len(tl) for tl in lines):
                     break
             if len(sols) != 1:
-                raise SystemExit(f"tabella {annex} {rate}: {len(sols)} ricostruzioni valide (attesa 1)")
+                raise SystemExit(f"table {annex} {rate}: {len(sols)} valid reconstructions (expected 1)")
             L, rows = sols[0]
             r1 = sum(1 for r in rows if len(r) == L)
             counts = [0] * q
             for r in rows:
                 for x in r:
                     counts[x % q] += 1
-            print(f"{frame:6s} {rate:5s} righe {nrows:3d} ({r1} da {L}, {nrows - r1} da 3)  q {q:3d}  "
-                  f"indirizzi per classe {min(counts)}..{max(counts)}  OK")
+            print(f"{frame:6s} {rate:5s} rows {nrows:3d} ({r1} of {L}, {nrows - r1} of 3)  q {q:3d}  "
+                  f"addresses per class {min(counts)}..{max(counts)}  OK")
             kb, nb, t = params[rate]
             result[frame][rate] = {"kbch": kb, "nbch": nb, "t": t, "kldpc": kldpc, "q": q, "rows": rows}
     out = Path(__file__).with_name("ldpc_tables.json")
     out.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")
-    print(f"scritto {out} ({out.stat().st_size} byte)")
+    print(f"written {out} ({out.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":

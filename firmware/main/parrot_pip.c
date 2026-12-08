@@ -1,5 +1,5 @@
 /* ESP32-S3_PDX Parrot - IZ7PDX - GPL-3.0
- * Riquadro della risposta al QSO: immagine ricevuta (H.264) o costellazione (vedi parrot_pip.h). */
+ * Box of the QSO reply: received image (H.264) or constellation (see parrot_pip.h). */
 #include "parrot_pip.h"
 
 #include <stdio.h>
@@ -12,12 +12,12 @@
 #include "esp_rom_crc.h"
 #include "overlay.h"
 
-/* Memoria RTC (06/11): la PSRAM "noinit" non conservava il riquadro attraverso il riavvio software (provato con la
- * scrittura della cache), la RAM RTC sì (come il QSO). Formato compatto: costellazione = mappa di bit 84x84,
- * immagine = grigi a 4 bit 64x36, ridisegnati e ingranditi al momento della risposta. */
+/* RTC memory (06/11): the "noinit" PSRAM did not keep the box across the software restart (tried with the
+ * cache write-back), the RTC RAM does (like the QSO). Compact format: constellation = 84x84 bit map,
+ * image = 4-bit greys 64x36, redrawn and enlarged at the time of the reply. */
 #define PIP_MAGIC 0x50495032u
-#define CST_S 84                     /* costellazione: lato in pixel (pari) */
-#define GW 64                        /* immagine: grigi 64x36, mostrata 128x72 */
+#define CST_S 84                     /* constellation: side in pixels (even) */
+#define GW 64                        /* image: greys 64x36, shown 128x72 */
 #define GH 36
 enum { PIP_CST = 1, PIP_IMG = 2 };
 typedef struct {
@@ -42,7 +42,7 @@ static void pip_seal(const char *label)
     pip.crc = pip_crc();
 }
 
-/* ------------------------------------------------------------------ costellazione (quadrata, 06/11) */
+/* ------------------------------------------------------------------ constellation (square, 06/11) */
 void pdx_pip_from_const(const int16_t *iq, uint32_t n, const char *label)
 {
     memset(&pip, 0, sizeof(pip));
@@ -68,7 +68,7 @@ void pdx_pip_from_const(const int16_t *iq, uint32_t n, const char *label)
 int pdx_pip_w(void) { return !pdx_pip_valid() ? 0 : pip.kind == PIP_CST ? CST_S : 2 * GW; }
 int pdx_pip_h(void) { return !pdx_pip_valid() ? 0 : pip.kind == PIP_CST ? CST_S : 2 * GH; }
 
-/* ------------------------------------------------------------------ immagine H.264 dal TS */
+/* ------------------------------------------------------------------ H.264 image from the TS */
 static int find_video(const uint8_t *ts, const uint8_t *ok, uint32_t np, uint8_t *vtype)
 {
     int pmt = -1;
@@ -106,11 +106,11 @@ static int find_video(const uint8_t *ts, const uint8_t *ok, uint32_t np, uint8_t
 #define PES_MAX (256u * 1024u)
 #define PS_MAX 128u
 typedef struct {
-    uint8_t sps[PS_MAX], pps[PS_MAX];        /* con il codice di inizio 00 00 00 01 */
+    uint8_t sps[PS_MAX], pps[PS_MAX];        /* with the start code 00 00 00 01 */
     uint32_t nsps, npps;
 } ps_t;
 
-/* NAL (dopo il codice di inizio) in un flusso Annex B; restituisce il tipo del primo IDR o -1 */
+/* NAL (after the start code) in an Annex B stream; returns the type of the first IDR or -1 */
 static bool scan_nals(const uint8_t *b, uint32_t n, ps_t *ps)
 {
     bool idr = false;
@@ -133,7 +133,7 @@ static bool scan_nals(const uint8_t *b, uint32_t n, ps_t *ps)
     return idr;
 }
 
-/* riduzione della luminanza I420 w x h -> grigi 4 bit 64x36 (media dei pixel, proporzioni mantenute con bande nere) */
+/* reduction of the I420 luminance w x h -> 4-bit greys 64x36 (average of the pixels, aspect ratio kept with black bands) */
 static void scale_into_pip(const uint8_t *yuv, uint32_t w, uint32_t h)
 {
     memset(&pip, 0, sizeof(pip));
@@ -199,15 +199,15 @@ static bool decode_idr(const uint8_t *es, uint32_t n, const ps_t *ps, char *info
 
 bool pdx_pip_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, char *info, size_t ni)
 {
-    snprintf(info, ni, "nessun video");
+    snprintf(info, ni, "no video");
     uint8_t vt = 0;
     const int vpid = find_video(ts, ok, np, &vt);
     if (vpid < 0) return false;
     if (vt != 0x1B) { snprintf(info, ni, vt == 0x24 ? "H.265" : "MPEG-2"); return false; }
     uint8_t *pes = heap_caps_malloc(PES_MAX, MALLOC_CAP_SPIRAM);
     ps_t *ps = heap_caps_calloc(1, sizeof(ps_t), MALLOC_CAP_SPIRAM);
-    if (!pes || !ps) { heap_caps_free(pes); heap_caps_free(ps); snprintf(info, ni, "memoria"); return false; }
-    /* primo giro: SPS e PPS da qualsiasi PES integro; secondo giro: prima IDR integra che si decodifica */
+    if (!pes || !ps) { heap_caps_free(pes); heap_caps_free(ps); snprintf(info, ni, "memory"); return false; }
+    /* first pass: SPS and PPS from any intact PES; second pass: first intact IDR that decodes */
     bool got = false;
     unsigned idr_seen = 0;
     for (int pass = 0; pass < 2 && !got; pass++) {
@@ -219,7 +219,7 @@ bool pdx_pip_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, char *in
             const int pid = p ? (((p[1] & 0x1F) << 8) | p[2]) : -1;
             if (p && pid != vpid) continue;
             const bool start = !p || (p[1] & 0x40);
-            if (start && coll && good && len) {                        /* PES finito e integro */
+            if (start && coll && good && len) {                        /* PES finished and intact */
                 const bool idr = scan_nals(pes, len, ps);
                 if (pass == 1 && idr && ps->nsps && ps->npps) {
                     idr_seen++;
@@ -248,12 +248,12 @@ bool pdx_pip_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, char *in
             len += m;
         }
     }
-    if (!got) snprintf(info, ni, idr_seen ? "H.264 IDR non decodificata" : "H.264 senza IDR integra");
+    if (!got) snprintf(info, ni, idr_seen ? "H.264 IDR not decodable" : "H.264 without intact IDR");
     heap_caps_free(pes);
     heap_caps_free(ps);
     if (got) {
         char l[28];
-        snprintf(l, sizeof(l), "RX H.264");                    /* risoluzione solo nel log */
+        snprintf(l, sizeof(l), "RX H.264");                    /* resolution only in the log */
         pip_seal(l);
     }
     return got;
@@ -265,12 +265,12 @@ void pdx_pip_paste(uint8_t *yuyv, int w, int h, int x, int y)
     x &= ~1;
     const int pw = pdx_pip_w(), ph = pdx_pip_h();
     if (x < 2 || y < 2 || x + pw + 2 > w || y + ph + 2 > h) return;
-    pdx_ovl_box(yuyv, w, h, x - 2, y - 2, pw + 4, ph + 4, 235, 128, 128);   /* bordo bianco */
+    pdx_ovl_box(yuyv, w, h, x - 2, y - 2, pw + 4, ph + 4, 235, 128, 128);   /* white border */
     for (int r = 0; r < ph; r++) {
         uint8_t *d = yuyv + ((size_t)(y + r) * w + x) * 2;
         for (int c = 0; c < pw; c += 2, d += 4) {
             if (pip.kind == PIP_CST) {
-                /* fondo scuro, assi grigi, punti bianchi con crominanza verde */
+                /* dark background, grey axes, white points with green chrominance */
                 const int ctr = CST_S / 2;
                 uint8_t y0 = (r == ctr || c == ctr) ? 70 : 20, y1 = (r == ctr || c + 1 == ctr) ? 70 : 20;
                 const int k = r * CST_S + c;
@@ -280,7 +280,7 @@ void pdx_pip_paste(uint8_t *yuyv, int w, int h, int x, int y)
                 const uint8_t ch = (p0 || p1) ? 60 : 128;
                 d[0] = y0; d[1] = ch; d[2] = y1; d[3] = ch;
             } else {
-                const int k = (r / 2) * GW + c / 2;                   /* ingrandita x2 */
+                const int k = (r / 2) * GW + c / 2;                   /* enlarged x2 */
                 const int v = 16 + ((pip.grey[k >> 1] >> ((k & 1) * 4)) & 15) * 219 / 15;
                 d[0] = d[2] = (uint8_t)v; d[1] = d[3] = 128;
             }

@@ -1,11 +1,11 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - casi di prova per il codificatore DVB-S2 del firmware (comando S2TEST).
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - test cases for the DVB-S2 encoder of the firmware (S2TEST command).
 
-Per ogni codice (frame normali e corti) con e senza pilot: un TS di prova e i simboli attesi calcolati da encoder.py
-(CRC-8 precedente iniziale = 0, come il firmware). Il file va scritto a 0xC00000 nella partizione "symbols":
+For each code (normal and short frames) with and without pilots: a test TS and the expected symbols computed by encoder.py
+(initial previous CRC-8 = 0, like the firmware). The file must be written at 0xC00000 in the "symbols" partition:
   python make_s2test.py ../out/s2test.bin
   python -m esptool --port COM3 write-flash 0xE10000 ../out/s2test.bin      (0x210000 + 0xC00000)
-Formato: "PDXS2T01", uint32 casi; per caso: uint8 rate (0..10), corto, pilot, frame; uint32 byte TS, byte simboli;
-poi TS e simboli impacchettati (4 per byte).
+Format: "PDXS2T01", uint32 cases; per case: uint8 rate (0..10), short, pilots, frames; uint32 TS bytes, symbol bytes;
+then TS and symbols packed (4 per byte).
 """
 import math
 import struct
@@ -56,11 +56,11 @@ def main():
                 sym = enc.pack(np.concatenate(si), np.concatenate(sq))
                 out.append(struct.pack("<BBBBII", ri, frame == "short", pilots, nf, len(ts), len(sym)) + ts + sym)
                 n += 1
-                print(f"{frame:6s} {rate:5s} pilot {int(pilots)}: {nf} frame, TS {len(ts)} B, simboli {len(sym)} B")
+                print(f"{frame:6s} {rate:5s} pilots {int(pilots)}: {nf} frames, TS {len(ts)} B, symbols {len(sym)} B")
     out[0] = b"PDXS2T01" + struct.pack("<I", n)
     data = b"".join(out)
     Path(sys.argv[1]).write_bytes(data)
-    print(f"scritto {sys.argv[1]}: {n} casi, {len(data)} byte")
+    print(f"written {sys.argv[1]}: {n} cases, {len(data)} bytes")
 
 
 if __name__ == "__main__":

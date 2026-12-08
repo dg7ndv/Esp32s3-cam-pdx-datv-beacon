@@ -1,8 +1,8 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * LED RGB WS2812 con la periferica RMT, a semaforo (vedi led_status.h).
- * Il lampeggio della TX è fatto dall'RMT in ciclo hardware continuo (loop_count = -1): la sequenza
- * "pausa di reset, rosso, pausa, spento, pausa" sta tutta nella memoria del canale e si ripete senza CPU, quindi
- * continua anche con gli interrupt del core 0 disattivati durante la TX. */
+ * WS2812 RGB LED with the RMT peripheral, traffic-light style (see led_status.h).
+ * The TX blinking is done by the RMT in a continuous hardware loop (loop_count = -1): the sequence
+ * "reset pause, red, pause, off, pause" sits entirely in the channel memory and repeats without CPU, so it
+ * continues even with the interrupts of core 0 disabled during the TX. */
 #include <stdint.h>
 #include <string.h>
 #include "led_status.h"
@@ -27,7 +27,7 @@ static rmt_channel_handle_t chan;
 static rmt_encoder_handle_t enc;
 static int led_mode;
 static rmt_symbol_word_t pat[MEM_SYM];
-static int last_kind;                /* 0 fisso, 1 lampeggio */
+static int last_kind;                /* 0 steady, 1 blinking */
 static uint8_t last_rgb[3];
 static uint32_t last_half_ms;
 static SemaphoreHandle_t mtx;
@@ -53,7 +53,7 @@ void pdx_led_init(void)
     pdx_led_idle();
 }
 
-/* colore con il modo applicato (minimo: canale più forte a 2 su 255; spento: nero) */
+/* colour with the mode applied (minimum: strongest channel at 2 out of 255; off: black) */
 static void apply_mode(uint8_t *r, uint8_t *g, uint8_t *b)
 {
     if (led_mode == PDX_LED_OFF) {
@@ -68,7 +68,7 @@ static void apply_mode(uint8_t *r, uint8_t *g, uint8_t *b)
     }
 }
 
-static unsigned put_low(unsigned n, uint32_t ticks)                 /* pausa a livello basso, a pezzi da 2 x 32767 */
+static unsigned put_low(unsigned n, uint32_t ticks)                 /* pause at low level, in pieces of 2 x 32767 */
 {
     while (ticks && n < MEM_SYM) {
         const uint32_t a = ticks > LOW_MAX ? LOW_MAX : ticks;
@@ -80,7 +80,7 @@ static unsigned put_low(unsigned n, uint32_t ticks)                 /* pausa a l
     return n;
 }
 
-static unsigned put_rgb(unsigned n, uint8_t r, uint8_t g, uint8_t b)  /* 24 bit, ordine G R B, MSB per primo */
+static unsigned put_rgb(unsigned n, uint8_t r, uint8_t g, uint8_t b)  /* 24 bits, order G R B, MSB first */
 {
     const uint32_t v = (uint32_t)g << 16 | (uint32_t)r << 8 | b;
     for (int i = 23; i >= 0 && n < MEM_SYM; i--)
@@ -89,15 +89,15 @@ static unsigned put_rgb(unsigned n, uint8_t r, uint8_t g, uint8_t b)  /* 24 bit,
     return n;
 }
 
-/* ferma un eventuale ciclo in corso e invia la nuova sequenza */
+/* stops any cycle in progress and sends the new sequence */
 static void send(unsigned n, bool loop)
 {
     if (!chan || !n) return;
-    rmt_disable(chan);                                   /* interrompe anche il ciclo infinito */
+    rmt_disable(chan);                                   /* also interrupts the infinite loop */
     rmt_enable(chan);
     const rmt_transmit_config_t tc = {.loop_count = loop ? -1 : 0};
     rmt_transmit(chan, enc, pat, n * sizeof(rmt_symbol_word_t), &tc);
-    if (!loop) rmt_tx_wait_all_done(chan, 50);           /* il LED deve essere aggiornato prima della TX */
+    if (!loop) rmt_tx_wait_all_done(chan, 50);           /* the LED must be updated before the TX */
 }
 
 #if MONO
@@ -154,16 +154,16 @@ static void show_blink(void)
     apply_mode(&r, &g, &b);
     const uint32_t half = last_half_ms * (RES_HZ / 1000u);
     unsigned n = put_low(0, 750);
-    n = put_rgb(n, r, g, b);                             /* acceso */
+    n = put_rgb(n, r, g, b);                             /* on */
     n = put_low(n, half);
-    n = put_rgb(n, 0, 0, 0);                             /* spento */
+    n = put_rgb(n, 0, 0, 0);                             /* off */
     n = put_low(n, half);
     send(n, true);
 }
 
-/* ---- avvisi brevi sopra lo stato di attesa (06/11): giallo lento = parametri applicati / salvati,
- * verde veloce = attività sulla seriale o sul web. Poi si torna allo stato di base. Mai durante TX o RX. */
-static int ovl_kind;                 /* 0 nessuno, 1 conferma, 2 attività */
+/* ---- short notices on top of the idle state (06/11): slow yellow = parameters applied / saved,
+ * fast green = activity on the serial port or on the web. Then back to the base state. Never during TX or RX. */
+static int ovl_kind;                 /* 0 none, 1 confirmation, 2 activity */
 static void lock(void) { if (mtx) xSemaphoreTake(mtx, portMAX_DELAY); }
 static void unlock(void) { if (mtx) xSemaphoreGive(mtx); }
 
@@ -197,9 +197,9 @@ static void notify(int kind, uint32_t dur_ms)
 {
     if (!chan || !mtx) return;
     lock();
-    if (last_kind == 0 && last_rgb[1] != 128 && !(kind == 2 && ovl_kind == 1)) {   /* solo in attesa; la conferma vince */
+    if (last_kind == 0 && last_rgb[1] != 128 && !(kind == 2 && ovl_kind == 1)) {   /* only when idle; the confirmation wins */
         if (ovl_kind != kind) {
-            if (kind == 1) show_pattern(128, 100, 0, 500);                /* giallo, 1 Hz */
+            if (kind == 1) show_pattern(128, 100, 0, 500);                /* yellow, 1 Hz */
             else show_pattern(0, 128, 0, 60);                            /* verde, ~8 Hz */
             ovl_kind = kind;
         }
@@ -212,7 +212,7 @@ static void notify(int kind, uint32_t dur_ms)
 void pdx_led_confirm(void) { notify(1, 3000); }
 void pdx_led_activity(void) { notify(2, 400); }
 
-static void set_base(void)                                /* stato nuovo: annulla l'avviso in corso */
+static void set_base(void)                                /* new state: cancels the notice in progress */
 {
     if (tmr) esp_timer_stop(tmr);
     ovl_kind = 0;
@@ -228,12 +228,12 @@ void pdx_led_rgb(uint8_t r, uint8_t g, uint8_t b)
     unlock();
 }
 
-void pdx_led_idle(void) { pdx_led_rgb(77, 60, 0); }                  /* attesa: giallo fisso al 30% (utente, 04/11) */
-void pdx_led_rx(void) { pdx_led_rgb(0, 128, 0); }                     /* ricezione: verde fisso al 50% */
+void pdx_led_idle(void) { pdx_led_rgb(77, 60, 0); }                  /* idle: steady yellow at 30% (user, 04/11) */
+void pdx_led_rx(void) { pdx_led_rgb(0, 128, 0); }                     /* reception: steady green at 50% */
 
 void pdx_led_tx(double level_db)
 {
-    /* TX: rosso al 50% che lampeggia, più veloce con più potenza: da 1 Hz a PDX_LED_DB_MIN fino a 5 Hz a PDX_LED_DB_MAX */
+    /* TX: red at 50% blinking, faster with more power: from 1 Hz at PDX_LED_DB_MIN up to 5 Hz at PDX_LED_DB_MAX */
     double t = (level_db - PDX_LED_DB_MIN) / (PDX_LED_DB_MAX - PDX_LED_DB_MIN);
     t = t < 0.0 ? 0.0 : t > 1.0 ? 1.0 : t;
     const double hz = 1.0 + 4.0 * t;
@@ -246,8 +246,8 @@ void pdx_led_tx(double level_db)
     unlock();
 }
 
-/* nominativo acquisito dal Parrot (06/11): verde al 50% che lampeggia veloce (~8 Hz) dal momento in cui il nominativo
- * è letto dalla SDT (a metà decodifica) fino alla TX della risposta (rosso). Il giallo resta solo per l'attesa. */
+/* callsign acquired by the Parrot (06/11): green at 50% blinking fast (~8 Hz) from the moment the callsign
+ * is read from the SDT (halfway through decoding) until the reply TX (red). Yellow remains only for idle. */
 void pdx_led_qso(void)
 {
     lock();

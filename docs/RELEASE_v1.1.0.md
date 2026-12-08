@@ -1,9 +1,5 @@
 # ESP32-S3-CAM_PDX DATV Beacon v1.1.0
 
-*Release notes — English first, italiano più sotto.*
-
-## English
-
 **What's new**
 - **Selectable symbol rate: 125, 250, 333, 500 and 1000 kS/s** (web page menu, `SET sr`). 500 kS works with every mode
   (test card, camera, PiP: MER 25, smooth 9 fps camera); 1000 kS works with the standard test card (MER 25) — camera,
@@ -36,32 +32,6 @@ PiP / still-image modes (software encoder; the TS is intact); output power in dB
 
 **Licensed radio amateurs only**, on the frequencies and at the power allowed by your licence, always with a suitable
 output filter. 73 de IZ7PDX
-
-## Italiano
-
-**Novità**
-- **Symbol rate selezionabile: 125, 250, 333, 500 e 1000 kS/s** (menu nella pagina web, `SET sr`). 500 kS funziona
-  con tutti i modi (monoscopio, camera, PiP: MER 25, camera fluida a 9 fps); 1000 kS con il monoscopio standard
-  (MER 25) — a 1000 kS camera, PiP e immagine passano da soli al monoscopio. A 1000 kS il filtro passa-banda è ancora
-  più importante (segnale largo 1,35 MHz).
-- **QTH locator** (Maidenhead): campo nella pagina web e `SET loc`; in sovrimpressione e nel fornitore del servizio
-  DVB, quindi il ricevitore lo mostra anche con il monoscopio standard.
-- **Livello con cursore** da −40 a −5 dB (niente più segno meno da digitare sull'iPhone); tastiera completa per la
-  correzione DC.
-- **Temperatura del chip nel registro seriale** alla fine di ogni segmento del beacon.
-- **Monoscopi senza symbol rate scritto nell'immagine** (validi a ogni SR).
-- **Installazione facile:** dal browser (Chrome / Edge) su https://photoluis.github.io/Esp32s3-cam-pdx-datv-beacon/,
-  pacchetto Windows con script a doppio clic (senza Python né Arduino), guida passo passo `docs/INSTALL_it.md`.
-- Le impostazioni salvate dalla v1.0.0 vengono convertite da sole (SR 333 kS, nessun locatore).
-
-**Aggiornare dalla v1.0.0 conservando le impostazioni:** installazione dal browser senza *Erase device*, oppure
-`2_UPDATE_firmware_only.bat`, oppure il comando esptool con `..._v1.1.0_app_only.bin` a `0x0`.
-
-**Limiti noti:** camera / PiP / immagine solo fino a 500 kS; circa 1 fotogramma H.264 su 100 non decodificabile in PiP
-e immagine fissa; potenza in dBm non ancora tarata.
-
-**Solo per radioamatori con licenza**, sulle frequenze e con le potenze consentite, sempre con un filtro sull'uscita.
-73 de IZ7PDX
 
 ## SHA-256
 

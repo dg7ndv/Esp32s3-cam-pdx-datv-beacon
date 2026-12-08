@@ -7,13 +7,13 @@
 #include <stdint.h>
 
 typedef struct {
-    void *(*alloc)(size_t n);        /* memoria grande (PSRAM sull'S3) */
+    void *(*alloc)(size_t n);        /* large memory (PSRAM on the S3) */
     void (*release)(void *p);
-    void (*log)(const char *s);      /* facoltativo */
-    uint32_t (*ms)(void);            /* facoltativo: millisecondi, per i tempi */
-    void (*on_call)(const char *call);   /* facoltativo: nominativo letto dalla SDT durante la decodifica */
-    int16_t *cst;                    /* facoltativo: simboli di un frame per la costellazione, I/Q x 8192 / |s| medio */
-    uint32_t cst_max;                /* coppie I/Q che cst può contenere */
+    void (*log)(const char *s);      /* optional */
+    uint32_t (*ms)(void);            /* optional: milliseconds, for the timings */
+    void (*on_call)(const char *call);   /* optional: callsign read from the SDT during decoding */
+    int16_t *cst;                    /* optional: symbols of a frame for the constellation, I/Q x 8192 / average |s| */
+    uint32_t cst_max;                /* I/Q pairs that cst can hold */
 } s2rx_env_t;
 
 typedef struct {
@@ -21,29 +21,29 @@ typedef struct {
     float peak_db, width_hz, freq_hz;
     uint32_t sr;
     int plframes, frames, ldpc_ok, bb_ok, ldpc_iter_sum;
-    int modcod;                      /* MODCOD QPSK 1..11 */
+    int modcod;                      /* QPSK MODCOD 1..11 */
     bool shortf, pilots;
     char fec[6];
     float mer_db, d_margin_db;
     uint32_t ts_packets, ts_crc_ok, ts_crc_bad;
-    uint32_t cst_n;                  /* simboli messi in env->cst */
+    uint32_t cst_n;                  /* symbols put into env->cst */
     char service[48], provider[48], call[16];
     uint8_t vtype, atype;            /* stream_type del video e dell'audio (PMT) */
     uint32_t ms_front, ms_sync, ms_frames, ms_total;
 } s2rx_report_t;
 
-/* iq: n campioni complessi int8 interlacciati (I, Q), già con lo spettro dritto. sr_hint: 0 = stimato.
- * ts_out (facoltativo): fino a ts_max pacchetti da 188 byte; ts_ok (facoltativo): esito del CRC di ogni pacchetto
- * (1 buono, 0 errato, 2 non verificabile). Restituisce il numero di pacchetti TS ricostruiti. */
+/* iq: n int8 interleaved complex samples (I, Q), already with upright spectrum. sr_hint: 0 = estimated.
+ * ts_out (optional): up to ts_max packets of 188 bytes; ts_ok (optional): CRC result of each packet
+ * (1 good, 0 bad, 2 not verifiable). Returns the number of reconstructed TS packets. */
 uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, const s2rx_env_t *env,
                   s2rx_report_t *rep, uint8_t *ts_out, uint32_t ts_max, uint8_t *ts_ok);
 
-/* controllo rapido (solo spettro) per l'ascolto: true se c'è un segnale largo almeno 50 kHz e almeno min_db sul rumore */
+/* quick check (spectrum only) for listening: true if there is a signal at least 50 kHz wide and at least min_db above the noise */
 bool s2rx_detect(const int8_t *iq, uint32_t n, float fs, const s2rx_env_t *env, float min_db, float *center,
                  float *width, float *peak_db);
 
-/* true se la cattura viene dal decimatore della scheda (RXSTREAM, PARROT): il rilevatore ne compensa la risposta;
- * false per catture caricate dal PC (RXLOAD) */
+/* true if the capture comes from the decimator of the board (RXSTREAM, PARROT): the detector compensates its response;
+ * false for captures loaded from the PC (RXLOAD) */
 void s2rx_set_board_capture(bool on);
 
 /* true per i segnali stretti (SR 40..100 kS) catturati con il LO spostato di 80 kHz sopra il segnale: il rilevatore

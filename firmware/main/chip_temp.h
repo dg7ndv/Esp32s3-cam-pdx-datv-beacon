@@ -1,7 +1,7 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Temperatura del chip dal sensore interno dell'ESP32-S3 (indicativa: è la temperatura del silicio, non dell'aria).
- * Da leggere fuori dalla TX: il sensore sta nella parte analogica condivisa con la radio. */
+ * Chip temperature from the internal sensor of the ESP32-S3 (indicative: it is the temperature of the silicon, not of the air).
+ * To be read outside the TX: the sensor sits in the analog part shared with the radio. */
 #pragma once
 
 void pdx_temp_init(void);
-float pdx_temp_read(void);      /* gradi Celsius; NAN se il sensore non è disponibile */
+float pdx_temp_read(void);      /* degrees Celsius; NAN if the sensor is not available */
