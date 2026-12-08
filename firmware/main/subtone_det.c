@@ -1,6 +1,6 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Riconoscitore delle coppie di toni sub-audio: stesse regole di tools/subtone/subtone.py (dopo la correzione T1 del
- * controllo "toni troppo diversi", fatto sui livelli). Vedi subtone_det.h e docs/TELECONTROLLO.md. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Recognizer of sub-audio tone pairs: same rules as tools/subtone/subtone.py (after the T1 fix of the
+ * "tones too different" check, done on the levels). See subtone_det.h and docs/TELECONTROLLO.md. */
 #include "subtone_det.h"
 
 #include <math.h>
@@ -8,8 +8,8 @@
 
 #include "esp_heap_caps.h"
 
-/* 30/11: i due buffer di lavoro (19,8 KB in tutto) stavano nella RAM interna e con la v1.3.0-dev la camera non trovava
- * più i 30 KB contigui del suo buffer DMA (blocco massimo 8,7 KB sulla scheda B): ora stanno nella PSRAM */
+/* 30/11: the two working buffers (19.8 KB in total) were in internal RAM and with v1.3.0-dev the camera no longer found
+ * the 30 KB contiguous for its DMA buffer (largest block 8.7 KB on board B): now they are in PSRAM */
 static void *psram_buf(size_t n)
 {
     void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -48,7 +48,7 @@ static int channel_of(int a, int b)
     return -1;
 }
 
-/* ------------------------------------------------------------------------------------------------ decimatore */
+/* ------------------------------------------------------------------------------------------------ decimator */
 
 bool st_decim_init(st_decim_t *d, uint32_t fs)
 {
@@ -57,9 +57,9 @@ bool st_decim_init(st_decim_t *d, uint32_t fs)
     d->fs = fs;
     d->decim = (fs + 500u) / 1000u;
     d->fs_low = (float)fs / (float)d->decim;
-    /* finestra di Blackman x sinc, normalizzata a guadagno 1 in continua (come _lowpass_taps) */
+    /* Blackman window x sinc, normalized to gain 1 at DC (like _lowpass_taps) */
     double sum = 0;
-    double *h = psram_buf(ST_NTAPS * sizeof(double));      /* 3,8 KB: non sullo stack del task né nella RAM interna */
+    double *h = psram_buf(ST_NTAPS * sizeof(double));      /* 3.8 KB: neither on the task stack nor in internal RAM */
     if (!h) return false;
     for (int i = 0; i < ST_NTAPS; i++) {
         const double m = i - (ST_NTAPS - 1) / 2.0;
@@ -79,11 +79,11 @@ static inline void push1(st_decim_t *d, float v)
     d->ring[d->pos] = v;
     if (++d->pos == ST_NTAPS) d->pos = 0;
     if (d->filled < ST_NTAPS) { if (++d->filled < ST_NTAPS) return; d->since = 0; }
-    /* uscite ai campioni 480, 480+D, ... (la prima finestra completa, poi ogni D: come to_1khz) */
+    /* outputs at samples 480, 480+D, ... (the first complete window, then every D: like to_1khz) */
     if (d->since) { if (++d->since == d->decim) d->since = 0; return; }
     d->since = d->decim > 1 ? 1 : 0;
     if (d->nlow >= ST_LOW_MAX) return;
-    /* ring[pos] è il campione più vecchio della finestra: y = sum x[k+i] * taps_rev[i] */
+    /* ring[pos] is the oldest sample of the window: y = sum x[k+i] * taps_rev[i] */
     float acc = 0;
     uint32_t p = d->pos;
     for (int i = 0; i < ST_NTAPS; i++) {
@@ -110,7 +110,7 @@ void st_decim_push_s16(st_decim_t *d, const int16_t *x, uint32_t n, uint32_t cha
 
 /* ------------------------------------------------------------------------------------------------ Goertzel */
 
-/* |sum y[n] e^{-j w n}|^2 / N^2 sul segnale già finestrato */
+/* |sum y[n] e^{-j w n}|^2 / N^2 on the already windowed signal */
 static float power_at(const float *yw, uint32_t n, float f, float fs)
 {
     const float w = 2.0f * PI_F * f / fs;
@@ -127,7 +127,7 @@ static float power_at(const float *yw, uint32_t n, float f, float fs)
 
 static float median(float *v, int n)
 {
-    for (int i = 1; i < n; i++) {                           /* ordinamento per inserimento: n <= 12 */
+    for (int i = 1; i < n; i++) {                           /* insertion sort: n <= 12 */
         const float t = v[i];
         int j = i - 1;
         while (j >= 0 && v[j] > t) { v[j + 1] = v[j]; j--; }
@@ -136,13 +136,13 @@ static float median(float *v, int n)
     return (n & 1) ? v[n / 2] : 0.5f * (v[n / 2 - 1] + v[n / 2]);
 }
 
-static float *win_buf;                                      /* ST_LOW_MAX float in PSRAM, preso alla prima analisi */
+static float *win_buf;                                      /* ST_LOW_MAX floats in PSRAM, allocated at the first analysis */
 
-/* S/N (e livelli, se lev non è NULL) dei 7 toni su y: media tolta, finestra di Hann (np.hanning) */
+/* S/N (and levels, if lev is not NULL) of the 7 tones on y: mean removed, Hann window (np.hanning) */
 static void snr_db(const float *y, uint32_t n, float fs, float *snr, float *lev)
 {
     if (!win_buf) win_buf = psram_buf(ST_LOW_MAX * sizeof(float));
-    if (!win_buf || n > ST_LOW_MAX) {                       /* senza memoria: nessun tono (mai un falso comando) */
+    if (!win_buf || n > ST_LOW_MAX) {                       /* without memory: no tone (never a false command) */
         for (int t = 0; t < ST_NTONES; t++) { snr[t] = -99.0f; if (lev) lev[t] = -200.0f; }
         return;
     }
@@ -178,28 +178,28 @@ void st_detect(const float *y, uint32_t n, float fs_low, st_result_t *r)
     if (n > ST_LOW_MAX) n = ST_LOW_MAX;
     if (r->seconds < ST_MIN_S || n < 800) {
         for (int t = 0; t < ST_NTONES; t++) r->level_dbfs[t] = -200.0f;
-        r->reason = "audio troppo corto";
+        r->reason = "audio too short";
         return;
     }
     snr_db(y, n, fs_low, r->snr_db, r->level_dbfs);
-    int a = -1, b = -1, c = -1;                              /* i tre toni con S/N maggiore */
+    int a = -1, b = -1, c = -1;                              /* the three tones with the highest S/N */
     for (int t = 0; t < ST_NTONES; t++) {
         const float s = r->snr_db[t];
         if (a < 0 || s > r->snr_db[a]) { c = b; b = a; a = t; }
         else if (b < 0 || s > r->snr_db[b]) { c = b; b = t; }
         else if (c < 0 || s > r->snr_db[c]) { c = t; }
     }
-    if (r->snr_db[b] < SNR_MIN_DB) { r->reason = "meno di due toni"; return; }
-    if (r->snr_db[c] > r->snr_db[b] - GAP_DB) { r->reason = "piu' di due toni"; return; }
-    if (fabsf(r->level_dbfs[a] - r->level_dbfs[b]) > TWIST_DB) { r->reason = "toni troppo diversi"; return; }
-    if (fminf(r->level_dbfs[a], r->level_dbfs[b]) < ABS_MIN_DBFS) { r->reason = "toni sotto il livello minimo"; return; }
+    if (r->snr_db[b] < SNR_MIN_DB) { r->reason = "fewer than two tones"; return; }
+    if (r->snr_db[c] > r->snr_db[b] - GAP_DB) { r->reason = "more than two tones"; return; }
+    if (fabsf(r->level_dbfs[a] - r->level_dbfs[b]) > TWIST_DB) { r->reason = "tones too different"; return; }
+    if (fminf(r->level_dbfs[a], r->level_dbfs[b]) < ABS_MIN_DBFS) { r->reason = "tones below the minimum level"; return; }
     const uint32_t h = n / 2;
     float s1[ST_NTONES], s2[ST_NTONES];
     snr_db(y, h, fs_low, s1, NULL);
     snr_db(y + h, n - h, fs_low, s2, NULL);
     r->half_db[0] = fminf(s1[a], s1[b]);
     r->half_db[1] = fminf(s2[a], s2[b]);
-    if (fminf(r->half_db[0], r->half_db[1]) < HALF_SNR_DB) { r->reason = "toni non presenti per tutta la cattura"; return; }
+    if (fminf(r->half_db[0], r->half_db[1]) < HALF_SNR_DB) { r->reason = "tones not present for the whole capture"; return; }
     r->channel = channel_of(a, b);
     r->reason = "ok";
 }

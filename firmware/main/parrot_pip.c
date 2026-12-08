@@ -48,9 +48,9 @@ void pdx_pip_from_const(const int16_t *iq, uint32_t n, const char *label)
     memset(&pip, 0, sizeof(pip));
     pip.kind = PIP_CST;
     const int c = CST_S / 2;
-    /* 15/11 (richiesta dell'utente): ogni nuvola al centro esatto del suo quadrante, cioè a CST_S/4 = 21 px dal centro
-     * sui due assi. Si misura la media di |I| e di |Q| dei simboli ricevuti e la si porta a 21 px (prima: scala fissa
-     * 0,707 x 40 = 28 px, nuvole spostate verso gli angoli). I punti fuori dal riquadro si scartano. */
+    /* 15/11 (user request): each cloud at the exact centre of its quadrant, i.e. at CST_S/4 = 21 px from the centre
+     * on both axes. The mean of |I| and |Q| of the received symbols is measured and brought to 21 px (before: fixed scale
+     * 0.707 x 40 = 28 px, clouds shifted towards the corners). Points outside the box are discarded. */
     int64_t si = 0, sq = 0;
     for (uint32_t i = 0; i < n; i++) { si += iq[2 * i] < 0 ? -iq[2 * i] : iq[2 * i]; sq += iq[2 * i + 1] < 0 ? -iq[2 * i + 1] : iq[2 * i + 1]; }
     const int64_t mi = n && si ? si / n : 5793, mq = n && sq ? sq / n : 5793;   /* 5793 = 0,707 x 8192 */

@@ -1,5 +1,5 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Ora UTC da GPS o NTP, attraverso i riavvii: vedi pdx_time.h. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * UTC time from GPS or NTP, across restarts: see pdx_time.h. */
 #include "pdx_time.h"
 
 #include <math.h>
@@ -17,18 +17,18 @@
 #include "soc/rtc.h"
 #include "ext_cfg.h"
 
-/* ancora: unix_us valeva base_unix quando esp_timer valeva base_timer */
+/* anchor: unix_us was base_unix when esp_timer was base_timer */
 static volatile int64_t base_unix, base_timer;
 static volatile int src = PDX_TSRC_NONE;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-static int64_t synced_unix;                    /* unix dell'ultima sincronizzazione vera (GPS/NTP), 0 = mai */
+static int64_t synced_unix;                    /* unix time of the last true synchronization (GPS/NTP), 0 = never */
 
 #define CARRY_MAGIC 0x54494D45u                /* "TIME" */
 typedef struct {
     uint32_t magic;
-    int64_t unix_us;                           /* ora appena prima del riavvio */
-    uint64_t rtc_cycles;                       /* contatore RTC grezzo nello stesso istante */
-    uint32_t period;                           /* periodo del clock lento (calibrazione di allora) */
+    int64_t unix_us;                           /* time just before the restart */
+    uint64_t rtc_cycles;                       /* raw RTC counter at the same instant */
+    uint32_t period;                           /* period of the slow clock (calibration of that time) */
     int64_t synced_unix;
     int32_t src;
     uint32_t crc;
@@ -89,22 +89,22 @@ void pdx_time_init(void)
 {
     const int64_t t = esp_timer_get_time();
     if (carry.magic != CARRY_MAGIC || carry.crc != carry_crc()) { carry.magic = 0; return; }
-    carry.magic = 0;                                    /* una volta sola */
+    carry.magic = 0;                                    /* only once */
     const uint64_t now_c = rtc_time_get();
-    if (now_c <= carry.rtc_cycles) return;              /* contatore azzerato: accensione, non riavvio */
-    /* il riavvio dura pochi secondi: la calibrazione di prima basta (1 % di 1 s = 10 ms) */
+    if (now_c <= carry.rtc_cycles) return;              /* counter cleared: power-on, not a restart */
+    /* the restart lasts a few seconds: the earlier calibration is enough (1 % of 1 s = 10 ms) */
     const uint64_t gap_us = rtc_time_slowclk_to_us(now_c - carry.rtc_cycles, carry.period);
-    if (gap_us > 600000000ull) return;                  /* oltre 10 minuti: non ci si fida */
+    if (gap_us > 600000000ull) return;                  /* over 10 minutes: not trusted */
     base_timer = t;
     base_unix = carry.unix_us + (int64_t)gap_us;
     synced_unix = carry.synced_unix;
     src = PDX_TSRC_CARRY;
-    printf("ORA portata attraverso il riavvio (%u ms), ultima sincronizzazione %s %d s fa\n", (unsigned)(gap_us / 1000u),
+    printf("TIME carried across the restart (%u ms), last synchronization %s %d s ago\n", (unsigned)(gap_us / 1000u),
            carry.src == PDX_TSRC_GPS ? "GPS" : carry.src == PDX_TSRC_NTP ? "NTP" : carry.src == PDX_TSRC_WEB ? "WEB" : "?",
            (int)((base_unix - synced_unix) / 1000000));
 }
 
-/* giorni dal 1970-01-01 (algoritmo di H. Hinnant) */
+/* days since 1970-01-01 (H. Hinnant's algorithm) */
 static int64_t days_from_civil(int y, unsigned m, unsigned d)
 {
     y -= m <= 2;
@@ -159,7 +159,7 @@ static bool gps_started;
 
 static int hex1(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
 
-/* campo n (0 = nome della frase) di una frase senza "$" e senza checksum */
+/* field n (0 = sentence name) of a sentence without "$" and without checksum */
 static const char *field(const char *s, int n, char *out, size_t on)
 {
     for (int i = 0; i < n && s; i++) { s = strchr(s, ','); if (s) s++; }
@@ -180,7 +180,7 @@ static double nmea_deg(const char *v, const char *hemi, int deg_digits)
     return x;
 }
 
-/* una frase completa ("GPRMC,...*hh"); t_burst = timer all'inizio della raffica di questo secondo */
+/* a complete sentence ("GPRMC,...*hh"); t_burst = timer at the start of the burst of this second */
 static void sentence(char *s, int64_t t_burst)
 {
     char *star = strrchr(s, '*');
@@ -218,7 +218,7 @@ static void sentence(char *s, int64_t t_burst)
     const int dd = (dt[0] - '0') * 10 + dt[1] - '0', mo = (dt[2] - '0') * 10 + dt[3] - '0',
               yy = (dt[4] - '0') * 10 + dt[5] - '0';
     if (hh > 23 || mi > 59 || ss > 60 || dd < 1 || dd > 31 || mo < 1 || mo > 12 || yy < 25) return;
-    /* l'ora della RMC è quella dell'inizio del secondo, cioè (circa) dell'inizio della raffica */
+    /* the RMC time is that of the start of the second, i.e. (about) the start of the burst */
     const int64_t unix_s = days_from_civil(2000 + yy, (unsigned)mo, (unsigned)dd) * 86400 + hh * 3600 + mi * 60 + ss;
     pdx_time_set(unix_s * 1000000, t_burst, PDX_TSRC_GPS);
 }
@@ -234,7 +234,7 @@ static void gps_task(void *arg)
         const int n = uart_read_bytes(GPS_UART, buf, sizeof(buf), pdMS_TO_TICKS(20));
         if (n <= 0) continue;
         const int64_t now = esp_timer_get_time();
-        /* raffica nuova dopo un silenzio di 300 ms: l'inizio è now meno i byte già arrivati (1,04 ms l'uno a 9600) */
+        /* new burst after a silence of 300 ms: the start is now minus the bytes already arrived (1.04 ms each at 9600) */
         if (now - last_rx > 300000) t_burst = now - (int64_t)n * 1042;
         last_rx = now;
         for (int i = 0; i < n; i++) {
@@ -255,20 +255,20 @@ bool pdx_gps_start(int pin)
     const uart_config_t uc = {.baud_rate = 9600, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE,
                               .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
                               .source_clk = UART_SCLK_DEFAULT};
-    /* driver installato dal core 0: durante TX e ascolto i suoi interrupt restano mascherati come gli altri (nessun
-     * disturbo alla modulazione); le frasi perse in quei momenti si riprendono dopo */
+    /* driver installed by core 0: during TX and listening its interrupts stay masked like the others (no
+     * disturbance to the modulation); sentences lost at those moments are picked up later */
     if (uart_driver_install(GPS_UART, 1024, 0, 0, NULL, 0) != ESP_OK) return false;
     if (uart_param_config(GPS_UART, &uc) != ESP_OK ||
         uart_set_pin(GPS_UART, UART_PIN_NO_CHANGE, pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK) {
         uart_driver_delete(GPS_UART);
         return false;
     }
-    uart_set_rx_full_threshold(GPS_UART, 4);          /* inizio della raffica visto entro pochi ms */
+    uart_set_rx_full_threshold(GPS_UART, 4);          /* start of the burst seen within a few ms */
     uart_set_rx_timeout(GPS_UART, 2);
-    gpio_pullup_en(pin);                               /* GPS staccato: ingresso fermo a riposo */
+    gpio_pullup_en(pin);                               /* GPS disconnected: input held at rest */
     if (xTaskCreatePinnedToCore(gps_task, "gps", 3072, NULL, 3, NULL, 0) != pdPASS) return false;
     gps_started = true;
-    printf("GPS in ascolto su GPIO%d (NMEA 9600 baud)\n", pin);
+    printf("GPS listening on GPIO%d (NMEA 9600 baud)\n", pin);
     return true;
 }
 

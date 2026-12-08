@@ -1,5 +1,5 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Telecontrollo T2b: decisione, testi della risposta ed esecuzione (vedi tele_cmd.h). */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Remote control T2b: decision, reply texts and execution (see tele_cmd.h). */
 #include "tele_cmd.h"
 
 #include <math.h>
@@ -14,16 +14,16 @@
 #include "media_store.h"
 #include "subtone_det.h"
 
-/* stato tra i riavvii software (RTC, perso solo togliendo l'alimentazione) */
+/* state across software reboots (RTC, lost only when power is removed) */
 #define TRT_MAGIC 0x54454C31u
 typedef struct {
     uint32_t magic;
-    uint32_t acc_s;                 /* secondi dall'accensione fino all'ultimo riavvio software */
-    uint32_t last_cmd_s;            /* tele_now_s() dell'ultimo comando eseguito (per il ritorno alla frequenza base) */
-    int8_t ch;                      /* canale della decisione (-1 = nessuno) */
+    uint32_t acc_s;                 /* seconds from power-on until the last software reboot */
+    uint32_t last_cmd_s;            /* tele_now_s() of the last executed command (for the return to the base frequency) */
+    int8_t ch;                      /* channel of the decision (-1 = none) */
     uint8_t fn, verdict, pending;
-    char call[16];                  /* nominativo base di chi ha comandato */
-    float snr[2], lvl[2], seconds;  /* toni del canale (per il TEST) */
+    char call[16];                  /* base callsign of whoever commanded */
+    float snr[2], lvl[2], seconds;  /* tones of the channel (for the TEST) */
     uint32_t crc;
 } trt_t;
 RTC_NOINIT_ATTR static trt_t trt;
@@ -67,9 +67,9 @@ static int ch_of(int fn)
     return -1;
 }
 
-static const char *const VNAME[] = {"nessun comando", "telecontrollo spento", "canale senza funzione",
-                                    "nominativo non autorizzato", "PIN assente", "QSY senza menu QSY",
-                                    "frequenza non impostata", "valido"};
+static const char *const VNAME[] = {"no command", "remote control off", "channel without function",
+                                    "callsign not authorized", "PIN missing", "QSY without QSY menu",
+                                    "frequency not set", "valid"};
 
 void tele_decide(const char *call, const char *provider, const tele_report_t *tr, bool qsy_window)
 {
@@ -104,12 +104,12 @@ void tele_decide(const char *call, const char *provider, const tele_report_t *tr
 
 void tele_decision_line(char *out, unsigned n)
 {
-    if (!trt.pending || trt.ch < 0) { snprintf(out, n, "TELE nessun canale: QSO normale"); return; }
-    snprintf(out, n, "TELE CH%02d %s da %s: %s (S/N %.1f/%.1f dB)", trt.ch, pdx_tele_fn_label(trt.fn), trt.call,
+    if (!trt.pending || trt.ch < 0) { snprintf(out, n, "TELE no channel: normal QSO"); return; }
+    snprintf(out, n, "TELE CH%02d %s from %s: %s (S/N %.1f/%.1f dB)", trt.ch, pdx_tele_fn_label(trt.fn), trt.call,
              VNAME[trt.verdict < 8 ? trt.verdict : 0], (double)trt.snr[0], (double)trt.snr[1]);
 }
 
-/* ------------------------------------------------------------ comandi (su copie per i testi, sul vero per eseguire) */
+/* ------------------------------------------------------------ commands (on copies for the texts, on the real data to execute) */
 
 static const uint32_t SR_CYCLE[] = {125000, 250000, 333000, 500000};
 
@@ -123,7 +123,7 @@ static void sr_next(pdx_cfg_t *c)
     pdx_cfg_set(c, "sr", v);
 }
 
-/* livello di d dB, nei limiti del beacon; false se era già al limite */
+/* level of d dB, within the beacon limits; false if it was already at the limit */
 static bool level_step(pdx_cfg_t *c, double d)
 {
     double lv = pdx_amp_to_level(c->amp) + d;
@@ -135,7 +135,7 @@ static bool level_step(pdx_cfg_t *c, double d)
     return true;
 }
 
-/* applica il comando a c e t; l1/l2 = righe della risposta; restituisce TN_* */
+/* applies the command to c and t; l1/l2 = reply lines; returns TN_* */
 static int apply(pdx_cfg_t *c, pdx_tele_t *t, char *l1, char *l2, unsigned n)
 {
     const int ch = trt.ch;
@@ -163,7 +163,7 @@ static int apply(pdx_cfg_t *c, pdx_tele_t *t, char *l1, char *l2, unsigned n)
         const uint32_t f = t->qsy_khz[trt.fn - PDX_TF_QSY1];
         if (!t->base_khz) t->base_khz = c->freq_khz;
         c->freq_khz = f;
-        if (t->base_khz == f) t->base_khz = 0;               /* tornati alla base: nessun QSY attivo */
+        if (t->base_khz == f) t->base_khz = 0;               /* back at the base: no QSY active */
         if (t->base_khz && t->ret_h)
             snprintf(l2, n, "NOW %.3f MHz, BASE IN %uh", f / 1000.0, t->ret_h);
         else snprintf(l2, n, "NOW %.3f MHz", f / 1000.0);
@@ -193,7 +193,7 @@ static int apply(pdx_cfg_t *c, pdx_tele_t *t, char *l1, char *l2, unsigned n)
         if (c->cam_s) {
             t->cam_saved_s = c->cam_s;
             c->cam_s = 0;
-            if (!c->mono_s) c->mono_s = 30;                  /* il ciclo non deve restare vuoto */
+            if (!c->mono_s) c->mono_s = 30;                  /* the cycle must not stay empty */
             snprintf(l2, n, "CAMERA OFF");
         } else {
             c->cam_s = t->cam_saved_s ? t->cam_saved_s : 30;
@@ -203,7 +203,7 @@ static int apply(pdx_cfg_t *c, pdx_tele_t *t, char *l1, char *l2, unsigned n)
     case PDX_TF_SAFE: {
         pdx_cfg_t safe;
         if (!pdx_tele_safe_load(&safe)) { snprintf(l2, n, "NO SAFE CONFIG: UNCHANGED"); return t->off ? TN_OFF : TN_CYCLE; }
-        safe.auto_tx = c->auto_tx;                          /* l'accesso resta com'è */
+        safe.auto_tx = c->auto_tx;                          /* access stays as it is */
         memcpy(safe.ap_pass, c->ap_pass, sizeof(safe.ap_pass));
         *c = safe;
         t->base_khz = 0;
@@ -225,9 +225,9 @@ static int apply(pdx_cfg_t *c, pdx_tele_t *t, char *l1, char *l2, unsigned n)
     }
 }
 
-/* ------------------------------------------------------------ testi della risposta */
+/* ------------------------------------------------------------ reply texts */
 
-/* etichette della tabella HELP: al massimo 9 caratteri, colonne da 13 (3 x 13 = 39 su 40) */
+/* labels of the HELP table: at most 9 characters, 13-wide columns (3 x 13 = 39 of 40) */
 static const char *help_label(int fn)
 {
     static const char *const L[PDX_TF_N] = {"-", "HELP", "RESUME", "BCN OFF", "QSY MENU", "QSY F1", "QSY F2", "QSY F3",
@@ -245,7 +245,7 @@ static void page_header(tele_texts_t *x, const char *service, const char *what, 
 
 static void page_add(tele_texts_t *x, const char *s)
 {
-    if (x->page_n < TELE_PAGE_LINES) snprintf(x->page[x->page_n++], sizeof(x->page[0]), "%.40s", s);   /* 40 caratteri = 320 px */
+    if (x->page_n < TELE_PAGE_LINES) snprintf(x->page[x->page_n++], sizeof(x->page[0]), "%.40s", s);   /* 40 characters = 320 px */
 }
 
 void tele_reply_texts(const pdx_cfg_t *cfg, const char *service, const char *qrk, tele_texts_t *x)
@@ -271,7 +271,7 @@ void tele_reply_texts(const pdx_cfg_t *cfg, const char *service, const char *qrk
     case TV_OK: break;
     default: return;
     }
-    /* comando valido: anteprima su copie */
+    /* valid command: preview on copies */
     pdx_cfg_t c = *cfg;
     pdx_tele_t t = pdx_tele;
     char l1[41], l2[41], s[48];
@@ -360,8 +360,8 @@ int tele_execute(pdx_cfg_t *cfg, bool persist)
     char l1[41], l2[41];
     const int nx = apply(cfg, &pdx_tele, l1, l2, sizeof(l1));
     trt.last_cmd_s = tele_now_s();
-    printf("TELE eseguito: %s | %s | %s\n", l1, l2, persist ? "salvato" : "prova, NON salvato");
-    if (persist && (!pdx_cfg_save(cfg) || !pdx_tele_save())) printf("TELE ERR salvataggio NVS\n");
+    printf("TELE executed: %s | %s | %s\n", l1, l2, persist ? "saved" : "test, NOT saved");
+    if (persist && (!pdx_cfg_save(cfg) || !pdx_tele_save())) printf("TELE ERR saving NVS\n");
     tele_clear();
     return nx;
 }
@@ -371,10 +371,10 @@ bool tele_check_return(pdx_cfg_t *cfg, bool persist)
     if (!pdx_tele.base_khz || !pdx_tele.ret_h) return false;
     const uint32_t now = tele_now_s(), since = now - (now >= trt.last_cmd_s ? trt.last_cmd_s : now);
     if (since < (uint32_t)pdx_tele.ret_h * 3600u) return false;
-    printf("TELE %u h senza comandi: ritorno alla frequenza base %.3f MHz (da %.3f)\n", pdx_tele.ret_h,
+    printf("TELE %u h without commands: return to base frequency %.3f MHz (from %.3f)\n", pdx_tele.ret_h,
            pdx_tele.base_khz / 1000.0, cfg->freq_khz / 1000.0);
     cfg->freq_khz = pdx_tele.base_khz;
     pdx_tele.base_khz = 0;
-    if (persist && (!pdx_cfg_save(cfg) || !pdx_tele_save())) printf("TELE ERR salvataggio NVS\n");
+    if (persist && (!pdx_cfg_save(cfg) || !pdx_tele_save())) printf("TELE ERR saving NVS\n");
     return true;
 }

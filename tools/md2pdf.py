@@ -1,11 +1,11 @@
 """ESP32-S3-CAM_PDX DATV Beacon - PDF of the documentation from the Markdown files of docs/ (same text as the repository).
 
-Uso: python md2pdf.py [-o ../docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf]     documento completo del progetto
-     python md2pdf.py --presentazioni                                   presentazioni, un PDF per lingua
-     python md2pdf.py --doc TELECONTROLLO_COMANDI.md                    un solo documento di docs/ (PDF accanto)
-Converte docs/PROGETTO.md e le appendici in un HTML da stampa e lo fa stampare in PDF da Microsoft Edge o Google Chrome
-senza interfaccia (--headless --print-to-pdf). Il convertitore copre solo il Markdown usato nei documenti del progetto:
-titoli, paragrafi, elenchi, tabelle, blocchi di codice, citazioni, grassetto, codice, collegamenti e immagini.
+Usage: python md2pdf.py [-o ../docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf]     complete project document
+       python md2pdf.py --presentazioni                                   presentations, one PDF per language
+       python md2pdf.py --doc TELECONTROLLO_COMANDI.md                    a single document of docs/ (PDF next to it)
+Converts docs/PROGETTO.md and the appendices into a print HTML and has Microsoft Edge or Google Chrome print it to PDF
+without a UI (--headless --print-to-pdf). The converter covers only the Markdown used in the project documents:
+headings, paragraphs, lists, tables, code blocks, quotes, bold, code, links and images.
 """
 import argparse
 import html
@@ -161,11 +161,11 @@ def print_pdf(page: str, base: Path, output: Path) -> None:
     with tempfile.NamedTemporaryFile("w", suffix=".html", dir=base, delete=False, encoding="utf-8") as f:
         f.write(page)
         tmp = Path(f.name)
-    output.unlink(missing_ok=True)          # così un PDF vecchio non sembra quello nuovo
+    output.unlink(missing_ok=True)          # so that an old PDF does not look like the new one
     try:
         with tempfile.TemporaryDirectory() as prof:
-            # "--headless" e non "--headless=new": con l'Edge del 11/2026 "=new" esce con 0 senza scrivere il PDF.
-            # Il browser può tornare prima di aver finito di scrivere: si aspetta che il file compaia e smetta di crescere.
+            # "--headless" and not "--headless=new": with the Edge of 11/2026 "=new" exits with 0 without writing the PDF.
+            # The browser may return before it has finished writing: wait until the file appears and stops growing.
             subprocess.run([find_browser(), "--headless", "--disable-gpu", "--no-first-run", f"--user-data-dir={prof}",
                             "--no-pdf-header-footer", f"--print-to-pdf={output.resolve()}", tmp.as_uri()],
                            check=True, capture_output=True, timeout=180)
@@ -177,7 +177,7 @@ def print_pdf(page: str, base: Path, output: Path) -> None:
                 last = size
                 time.sleep(0.5)
             else:
-                raise RuntimeError(f"il browser non ha scritto {output}")
+                raise RuntimeError(f"the browser did not write {output}")
     finally:
         tmp.unlink(missing_ok=True)
     print(f"{output}: {output.stat().st_size // 1024} KB")
@@ -204,7 +204,7 @@ def build_project(output: Path) -> None:
 
 
 def build_scheda(output: Path) -> None:
-    """docs/SCHEDA_v1.2.0.md con copertina: scheda tecnica della versione attuale"""
+    """docs/SCHEDA_v1.2.0.md with cover: datasheet of the current version"""
     body = ['<div class="cover"><div class="tag">DVB-S2 · 2300–2450 MHz · ESP32-S3 · v1.2.0</div>'
             f'<h1>{PROJECT}</h1>'
             '<div class="sub">Scheda tecnica della versione 1.2.0 — con il nuovo modo Parrot</div>'
@@ -230,9 +230,9 @@ def build_presentations() -> None:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-o", "--output", default=str(DOCS / "ESP32-S3-CAM_PDX_DATV_Beacon.pdf"))
-    ap.add_argument("--presentazioni", action="store_true", help="solo le presentazioni, un PDF per lingua")
-    ap.add_argument("--scheda", action="store_true", help="scheda tecnica v1.2.0 (docs/SCHEDA_v1.2.0.md)")
-    ap.add_argument("--doc", metavar="NOME.md", help="un solo documento di docs/ (PDF accanto, stesso nome)")
+    ap.add_argument("--presentazioni", action="store_true", help="presentations only, one PDF per language")
+    ap.add_argument("--scheda", action="store_true", help="v1.2.0 datasheet (docs/SCHEDA_v1.2.0.md)")
+    ap.add_argument("--doc", metavar="NOME.md", help="a single document of docs/ (PDF next to it, same name)")
     a = ap.parse_args()
     if a.doc:
         md_file = DOCS / a.doc

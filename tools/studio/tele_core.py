@@ -1,14 +1,14 @@
-"""PDX Beacon Studio (IZ7PDX, GPL-3.0) - telecontrollo con coppie di toni sub-audio, senza interfaccia grafica.
+"""PDX Beacon Studio (IZ7PDX, GPL-3.0) - remote control with pairs of sub-audio tones, without a graphical interface.
 
-Produce i toni di un canale CH00-CH20 (tools/subtone/subtone.py) come:
-- WAV solo toni, in loop senza clic (da suonare nell'ingresso audio del trasmettitore DATV);
-- MP4 per il trasmettitore (cartello di prova generato oppure un video dell'utente, con i toni sommati all'audio);
-- audio da mettere in un monoscopio .bin (usato da studio_core.build_bin con BinOptions.tele_ch).
-Ogni file prodotto si può verificare con lo stesso riconoscitore che userà il beacon (verify_file).
+Produces the tones of a channel CH00-CH20 (tools/subtone/subtone.py) as:
+- tones-only WAV, in a loop without clicks (to be played into the audio input of the DATV transmitter);
+- MP4 for the transmitter (generated test slide or a user video, with the tones added to the audio);
+- audio to put into a .bin test card (used by studio_core.build_bin with BinOptions.tele_ch).
+Every file produced can be verified with the same recognizer the beacon will use (verify_file).
 
-Per i loop: ogni tono viene spostato di pochi centesimi di Hz (round(f*L)/L) in modo da fare un numero intero di
-periodi nella durata L del file: il giro del loop è continuo, senza salti di fase. Lo spostamento (< 0,03 Hz per L
->= 19,2 s) è molto più piccolo della risoluzione del riconoscitore (~0,5 Hz).
+For loops: each tone is shifted by a few hundredths of a Hz (round(f*L)/L) so that it makes a whole number of
+periods in the file duration L: the loop wrap is continuous, without phase jumps. The shift (< 0.03 Hz for L
+>= 19.2 s) is much smaller than the recognizer resolution (~0.5 Hz).
 """
 from __future__ import annotations
 
@@ -26,10 +26,10 @@ import subtone as st
 LogFn = Callable[[str], None]
 
 N_CH = len(st.CHANNELS)                 # 21: CH00..CH20
-WIN_S = 1.9                             # finestra del riconoscitore (come sul beacon)
-LEVEL_DEFAULT = -24.0                   # dBFS per tono
+WIN_S = 1.9                             # recognizer window (as on the beacon)
+LEVEL_DEFAULT = -24.0                   # dBFS per tone
 LEVEL_RANGE = (-40.0, -12.0)
-PROGRAM_TONE_DBFS = -18.0               # il tono da 1 kHz del monoscopio (sine di ffmpeg)
+PROGRAM_TONE_DBFS = -18.0               # the 1 kHz tone of the test card (ffmpeg sine)
 from make_symbols import drawtext_font  # noqa: E402
 FONT = drawtext_font()
 
@@ -44,12 +44,12 @@ def ch_label(ch: int) -> str:
 
 
 def loop_freqs(ch: int, seconds: float) -> tuple[float, float]:
-    """frequenze dei due toni corrette per un numero intero di periodi in 'seconds'"""
+    """frequencies of the two tones corrected for a whole number of periods in 'seconds'"""
     return tuple(round(f * seconds) / seconds for f in st.channel_tones(ch))  # type: ignore[return-value]
 
 
 def tones(ch: int, seconds: float, level_dbfs: float = LEVEL_DEFAULT, fs: int = st.FS) -> np.ndarray:
-    """coppia di toni del canale, in loop perfetto sulla durata, ciascun tono a level_dbfs (picco)"""
+    """tone pair of the channel, in a perfect loop over the duration, each tone at level_dbfs (peak)"""
     n = int(round(seconds * fs))
     t = np.arange(n) / fs
     amp = 10 ** (level_dbfs / 20)
@@ -64,7 +64,7 @@ def _check(ch: int, level: float) -> None:
         raise ValueError(f"livello fuori intervallo {LEVEL_RANGE[0]:.0f}..{LEVEL_RANGE[1]:.0f} dBFS: {level}")
 
 
-# ------------------------------------------------------------------------------------------------- uscite
+# ------------------------------------------------------------------------------------------------- outputs
 
 def make_wav(ch: int, out: Path, seconds: float = 20.0, level: float = LEVEL_DEFAULT) -> Path:
     _check(ch, level)
@@ -74,7 +74,7 @@ def make_wav(ch: int, out: Path, seconds: float = 20.0, level: float = LEVEL_DEF
 
 
 def load_audio(path: Path, start: float = 0.0, seconds: float | None = None) -> np.ndarray:
-    """qualsiasi file con audio -> float 48 kHz mono (vuoto se il file non ha audio)"""
+    """any file with audio -> float 48 kHz mono (empty if the file has no audio)"""
     cmd = [core.ffmpeg(), "-v", "error", "-ss", f"{start:.3f}", "-i", str(path)]
     if seconds:
         cmd += ["-t", f"{seconds:.3f}"]
@@ -92,7 +92,7 @@ def _fit_len(x: np.ndarray, n: int) -> np.ndarray:
 
 
 def mix(program: np.ndarray | None, ch: int, seconds: float, level: float, clean: bool = True) -> np.ndarray:
-    """programma (ripetuto o tagliato alla durata, ripulito sotto 280 Hz) + toni del canale, limitato a ±1"""
+    """program (repeated or cut to the duration, cleaned below 280 Hz) + channel tones, limited to ±1"""
     n = int(round(seconds * st.FS))
     t = tones(ch, n / st.FS, level)
     if program is None:
@@ -102,14 +102,14 @@ def mix(program: np.ndarray | None, ch: int, seconds: float, level: float, clean
         p = st.clean_program(p)
     y = p + t
     peak = float(np.max(np.abs(y))) if len(y) else 0.0
-    if peak > 0.999:                    # niente tosatura: si abbassa solo il programma
+    if peak > 0.999:                    # no clipping: only the program is lowered
         room = 0.999 - float(np.max(np.abs(t)))
         y = p * (room / float(np.max(np.abs(p)))) + t
     return y
 
 
 def bin_audio(o: "core.BinOptions", source_media: Path | None, workdir: Path) -> Path:
-    """WAV per make_es: audio scelto nel monoscopio (tono 1 kHz / sorgente / file) + toni, lungo esattamente il loop"""
+    """WAV for make_es: audio chosen in the test card (1 kHz tone / source / file) + tones, exactly as long as the loop"""
     seconds = core.LOOP_UNIT_S * o.loops
     n = int(round(seconds * st.FS))
     if o.audio == "tone":
@@ -130,7 +130,7 @@ def bin_audio(o: "core.BinOptions", source_media: Path | None, workdir: Path) ->
 
 def make_card_mp4(ch: int, out: Path, seconds: float = 20.0, level: float = LEVEL_DEFAULT, callsign: str = "",
                   size: str = "1280x720") -> Path:
-    """cartello di prova (barre + scritte) con i soli toni, H.264 + AAC: da trasmettere dal Pd4 come file MEDIA"""
+    """test slide (bars + text) with the tones only, H.264 + AAC: to be transmitted from the Pd4 as a MEDIA file"""
     _check(ch, level)
     out.parent.mkdir(parents=True, exist_ok=True)
     f1, f2 = st.channel_tones(ch)
@@ -151,7 +151,7 @@ def make_card_mp4(ch: int, out: Path, seconds: float = 20.0, level: float = LEVE
 
 
 def make_video_mp4(src: Path, ch: int, out: Path, level: float = LEVEL_DEFAULT, clean: bool = True) -> Path:
-    """video dell'utente con i toni sommati all'audio (o da soli se il video è muto); video copiato senza ricodifica"""
+    """user video with the tones added to the audio (or alone if the video is silent); video copied without re-encoding"""
     _check(ch, level)
     info = core.probe(src)
     if info.is_image:
@@ -167,13 +167,13 @@ def make_video_mp4(src: Path, ch: int, out: Path, level: float = LEVEL_DEFAULT, 
     return out
 
 
-# ------------------------------------------------------------------------------------------- 21 canali Pd4Pdx
+# ------------------------------------------------------------------------------------------- 21 channels Pd4Pdx
 
-# I .ts per la sorgente MEDIA del Pd4Pdx (pd4pdx_exp_tx_file.sh): trasmessi in copia senza ricodifica, in loop
-# (-stream_loop -1), accettati solo se H.264/H.265 e sotto il 95% del TS del canale. Il canale più stretto
-# (DVB-S2 QPSK, SR 125 kS, FEC 1/2) porta circa 120 kb/s: il file deve stare sotto PD4PDX_MAX_KBPS.
-# Cartello fisso -> H.264 Baseline (decodificabile anche dal riquadro del Parrot) a 12,5 fps, GOP 4 s.
-# 16 s = 200 fotogrammi a 12,5 fps = 750 trame AAC da 1024 campioni a 48 kHz: il loop chiude esatto.
+# The .ts files for the MEDIA source of the Pd4Pdx (pd4pdx_exp_tx_file.sh): transmitted as a copy without re-encoding, in a loop
+# (-stream_loop -1), accepted only if H.264/H.265 and below 95% of the channel TS. The narrowest channel
+# (DVB-S2 QPSK, SR 125 kS, FEC 1/2) carries about 120 kb/s: the file must stay below PD4PDX_MAX_KBPS.
+# Fixed slide -> H.264 Baseline (decodable also from the Parrot box) at 12.5 fps, GOP 4 s.
+# 16 s = 200 frames at 12.5 fps = 750 AAC frames of 1024 samples at 48 kHz: the loop closes exactly.
 PD4PDX_SECONDS = 16.0
 PD4PDX_FPS = 12.5
 PD4PDX_SIZE = "640x360"
@@ -189,8 +189,8 @@ def file_kbps(path: Path, seconds: float) -> float:
     return Path(path).stat().st_size * 8 / seconds / 1000
 
 
-# funzione di ogni canale sul beacon (firmware T2a, 09/11/2026): scritta nel monoscopio e usata come descrizione
-# breve di fabbrica nella pagina BEACON REMOTE CONTROL del Pd4Pdx (config/pd4pdx_exp_beacon_rc.conf)
+# function of each channel on the beacon (firmware T2a, 09/11/2026): written in the slide and used as the factory
+# short description in the BEACON REMOTE CONTROL page of the Pd4Pdx (config/pd4pdx_exp_beacon_rc.conf)
 PD4PDX_FUNCS = ["HELP", "RESUME", "BEACON OFF", "QSY MENU", "LIVELLO -3 dB", "LIVELLO +3 dB", "SR SUCC.", "STATO",
                 "MONO STD", "MONO PERS.", "QSY F1", "QSY F2", "QSY F3", "QSY F4", "QSY F5", "QSY F6", "CAMERA",
                 "CONFIG SICURA", "RIAVVIO", "LIBERO", "TEST"]
@@ -202,8 +202,8 @@ def _dt_escape(t: str) -> str:
 
 def make_pd4pdx_ts(ch: int, out: Path, level: float = LEVEL_DEFAULT, callsign: str = "",
                    seconds: float = PD4PDX_SECONDS, func: str | None = None) -> Path:
-    """cartello CHnn + funzione con i toni del canale, MPEG-TS H.264 Baseline + AAC mono, per la sorgente MEDIA del
-    Pd4Pdx. func=None -> funzione di fabbrica (PD4PDX_FUNCS), "" -> nessuna funzione"""
+    """CHnn slide + function with the channel tones, MPEG-TS H.264 Baseline + AAC mono, for the MEDIA source of the
+    Pd4Pdx. func=None -> factory function (PD4PDX_FUNCS), "" -> no function"""
     _check(ch, level)
     out.parent.mkdir(parents=True, exist_ok=True)
     f1, f2 = st.channel_tones(ch)
@@ -231,7 +231,7 @@ def make_pd4pdx_ts(ch: int, out: Path, level: float = LEVEL_DEFAULT, callsign: s
 
 
 def verify_loop(path: Path, expected: int, loops: int = 2) -> Verify:
-    """come lo trasmette il Pd4Pdx: il file ripetuto (-stream_loop, -c copy) e poi il riconoscitore"""
+    """as the Pd4Pdx transmits it: the repeated file (-stream_loop, -c copy) and then the recognizer"""
     with tempfile.TemporaryDirectory(prefix="pdxtele_") as td:
         rep = Path(td) / "loop.ts"
         core._run([core.ffmpeg(), "-v", "error", "-y", "-stream_loop", str(loops - 1), "-i", str(path),
@@ -255,8 +255,8 @@ class Pd4pdxItem:
 def make_pd4pdx_set(outdir: Path, callsign: str = "", level: float = LEVEL_DEFAULT,
                     channels: list[int] | None = None, log: LogFn | None = None,
                     funcs: list[str] | None = None) -> list[Pd4pdxItem]:
-    """i 21 .ts CH00-CH20 per il Pd4Pdx, ognuno verificato (file singolo e in loop) e sotto PD4PDX_MAX_KBPS;
-    funcs = funzione scritta nel monoscopio per ogni canale (None = PD4PDX_FUNCS)"""
+    """the 21 .ts files CH00-CH20 for the Pd4Pdx, each verified (single file and in a loop) and below PD4PDX_MAX_KBPS;
+    funcs = function written in the slide for each channel (None = PD4PDX_FUNCS)"""
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     items = []
@@ -271,7 +271,7 @@ def make_pd4pdx_set(outdir: Path, callsign: str = "", level: float = LEVEL_DEFAU
     return items
 
 
-# ------------------------------------------------------------------------------------------------- verifica
+# ------------------------------------------------------------------------------------------------- verification
 
 @dataclass
 class Verify:
@@ -294,7 +294,7 @@ class Verify:
 
     @property
     def ok(self) -> bool:
-        """il canale atteso (o quello principale) in tutte le finestre, nessun altro canale"""
+        """the expected channel (or the main one) in all windows, no other channel"""
         ch = self.expected if self.expected is not None else self.main_channel
         return ch is not None and bool(self.windows) and all(r.channel == ch for _, r in self.windows)
 
@@ -327,7 +327,7 @@ def verify_audio(x: np.ndarray, path: Path, expected: int | None = None) -> Veri
 
 
 def verify_file(path: Path, expected: int | None = None) -> Verify:
-    """riconoscitore del beacon su qualsiasi file: WAV, MP4/TS/MKV (traccia audio) o monoscopio .bin"""
+    """beacon recognizer on any file: WAV, MP4/TS/MKV (audio track) or .bin test card"""
     path = Path(path)
     if path.suffix.lower() == ".bin":
         with tempfile.TemporaryDirectory(prefix="pdxtele_") as td:

@@ -1,15 +1,15 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * LED RGB della scheda (WS2812 su GPIO48, schema Freenove / diymore ESP32-S3-CAM): semaforo dello stato, per tutte le
- * funzioni del beacon (richiesta dell'utente del 04/11, al posto del colore "di calore"):
- *   RX        verde fisso al 50%
- *   attesa    giallo fisso al 30% (configurazione, pause del ciclo, decodifica)
- *   TX        rosso al 50% lampeggiante, da 1 Hz a PDX_LED_DB_MIN fino a 5 Hz a PDX_LED_DB_MAX
- *   conferma  giallo lampeggiante lento (Applica / Salva), attività: verde lampeggiante veloce (seriale, web)
- * Modi: normale, minimo (stessi colori alla luminosità più bassa visibile), spento.
- * Il lampeggio è un ciclo hardware dell'RMT: continua da solo mentre il core 0 ha gli interrupt disattivati.
- * XIAO ESP32S3: LED giallo a un colore su GPIO21 (acceso a livello basso), gli stati si distinguono dal ritmo:
- *   RX acceso fisso, attesa un lampo breve ogni 2 s, TX lampeggio da 1 a 5 Hz, QSO / attività ~8 Hz, conferma 1 Hz;
- *   minimo = lampi da 20 ms con lo stesso ritmo. */
+ * RGB LED of the board (WS2812 on GPIO48, Freenove / diymore ESP32-S3-CAM layout): status traffic light, for all the
+ * beacon functions (user request of 04/11, instead of the "heat" colour):
+ *   RX        steady green at 50%
+ *   wait      steady yellow at 30% (configuration, cycle pauses, decoding)
+ *   TX        red at 50% blinking, from 1 Hz at PDX_LED_DB_MIN up to 5 Hz at PDX_LED_DB_MAX
+ *   confirm   slow blinking yellow (Apply / Save), activity: fast blinking green (serial, web)
+ * Modes: normal, minimum (same colours at the lowest visible brightness), off.
+ * The blinking is a hardware loop of the RMT: it continues on its own while core 0 has interrupts disabled.
+ * XIAO ESP32S3: single-colour yellow LED on GPIO21 (on at low level), the states are told apart by the rhythm:
+ *   RX steady on, wait one short flash every 2 s, TX blinking from 1 to 5 Hz, QSO / activity ~8 Hz, confirm 1 Hz;
+ *   minimum = 20 ms flashes with the same rhythm. */
 #pragma once
 #include <stdint.h>
 #include "sdkconfig.h"
@@ -19,7 +19,7 @@
 #else
 #define PDX_LED_GPIO 48
 #endif
-#define PDX_LED_DB_MIN (-40.0)       /* scala del livello del beacon (cursore della pagina web) */
+#define PDX_LED_DB_MIN (-40.0)       /* scale of the beacon level (web page slider) */
 #define PDX_LED_DB_MAX (-5.0)
 
 enum { PDX_LED_NORMAL, PDX_LED_MIN, PDX_LED_OFF };   /* minimum / off: for battery power and panel */

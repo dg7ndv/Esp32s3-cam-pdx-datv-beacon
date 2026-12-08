@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DATV-Bake Doku</title>
+<style>
+  :root { --bg:#fff; --fg:#1d2330; --muted:#5a6475; --line:#d9dee8; --acc:#1f5fbf; --code:#f2f4f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181f; --fg:#e4e8ef; --muted:#9aa5b8; --line:#2b3342; --acc:#6aa5ff; --code:#1d2430; } }
+  body { background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; margin:0; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px 60px; }
+  h1 { font-size:1.7rem; } h2 { margin-top:2.2rem; border-bottom:1px solid var(--line); padding-bottom:.25rem; }
+  h3 { margin-top:1.4rem; }
+  code { background:var(--code); padding:.1em .35em; border-radius:4px; font-size:.92em; }
+  pre { background:var(--code); padding:12px; border-radius:6px; overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; margin:.6rem 0; }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
+  th { background:var(--code); }
+  .warn { border-left:4px solid #c0392b; background:var(--code); padding:8px 12px; margin:1rem 0; }
+  .muted { color:var(--muted); }
+  a { color:var(--acc); }
+  td:first-child { white-space:nowrap; }
+</style>
+</head>
+<body>
+<main>
+<h1>ESP32-S3-CAM DATV-Bake: Konsole, Befehle und Hilfsskripte</h1>
+<p class="muted">Projektordner: <code>/home/dg7ndv/sdr/Esp32s3-cam-pdx-datv-beacon_v1.3.0_de/console/</code> · Firmware v1.3.0 (IZ7PDX, GPL-3.0) · Stand 2026-12-08</p>
+
+<div class="warn"><strong>Nur für lizenzierte Funkamateure:</strong> Senden nur auf den erlaubten Frequenzen und mit der erlaubten Leistung, immer mit Bandpassfilter (oder Dummy-Load) am Ausgang. Eine Bake, die selbst antwortet (Parrot), ist eine automatische Station.</div>
+
+<h2>1. Die Bake in Kürze</h2>
+<p>Ein ESP32-S3 sendet DVB-S2 (QPSK) im 13-cm-Band: Der WLAN-Sender dient als I/Q-Modulator, Kodierung (BCH, LDPC, PL-Rahmen) und Filter laufen auf dem Chip. Quellen: Testbild (Monoskop), Kamera, Kamera als Bild-in-Bild und eigene Bilder oder Videos. Voreinstellung im Quelltext: 2375 MHz, SR 333 kS, FEC 3/4.</p>
+<ul>
+  <li><strong>Webseite:</strong> WLAN <code>RUFZEICHEN-BEACON</code> (Passwort <code>beacon13cm</code>, unbedingt ändern), dann <code>http://192.168.4.1</code>.</li>
+  <li><strong>Konsole:</strong> serielle Schnittstelle, 115200 Baud, ein Befehl je Zeile.</li>
+  <li><strong>Access Point und Senden schließen sich aus:</strong> Beides nutzt denselben WLAN-Sender. Vor dem Senden startet das Board deshalb einmal neu und sendet mit freiem Funkteil.</li>
+</ul>
+
+<h2>2. Die Konsole <code>beacon_konsole.py</code></h2>
+<p>Qt-Oberfläche, die die Webseite nachbildet: Alle Einstellungen gehen als <code>SET &lt;Schlüssel&gt; &lt;Wert&gt;</code> per USB an die Bake. Starter: <code>beacon_konsole.desktop</code> (Desktop und Anwendungsmenü).</p>
+<ul>
+  <li><strong>Port:</strong> Die GUI merkt sich den zuletzt benutzten Port (<code>beacon_konsole.json</code>) und findet das Board sonst selbst. Das Board hängt abwechselnd am CH340 (<code>usb-1a86_USB_Serial…</code>) und am nativen USB (<code>…1C:29:04:31:07:4C</code>). Der Port wird ohne DTR/RTS geöffnet.</li>
+  <li><strong>Einstellungen:</strong> Rufzeichen, Locator, Frequenz, Symbolrate, FEC, Pegel, Autostart und Wartezeit, Zeiten für Monoskop, Kamera und Pause, Quelle, Kameramodus, PiP-Hintergrund, Einblendung, Telemetrie, LED, Kamera spiegeln, Mixer, DC-Korrektur, AP-Passwort.</li>
+  <li><strong>Aus Gerät lesen</strong> holt <code>CONFIG</code> und füllt das Formular. <strong>Übernehmen</strong> sendet alle Werte als <code>SET</code>. <strong>Speichern (SAVE)</strong> sichert sie dauerhaft im Flash des Boards.</li>
+  <li><strong>Parrot-Bereich:</strong> Schalter, Pause, Antwortdauer und Wartezeit vor der Aufnahme. Eine Zeile zeigt den Zyklus und die Antwortzeit und warnt bei einer Pause unter 30 s. „Zuhören testen“ sendet <code>PARROT</code>, die letzte <code>PARROT</code>-Zeile erscheint als Status.</li>
+  <li><strong>5 Konfigurationsplätze</strong> (Datei <code>slots.json</code>): Ein leerer Platz speichert beim Klick sofort die aktuellen Werte. Ein belegter Platz lädt sie ins Formular (noch nicht am Board: danach <em>Übernehmen</em> und <em>Speichern</em>). Das kleine <strong>S</strong> daneben speichert und überschreibt.</li>
+  <li><strong>BEACON starten</strong> fragt vorher nach Filter oder Dummy-Load. Weitere Tasten: Standardwerte, WIFI ON/OFF, INFO, freie Befehlszeile, Log speichern (<code>logs/</code>).</li>
+</ul>
+
+<h2>3. Befehle der Konsole</h2>
+<table>
+<tr><th>Befehl</th><th>Wirkung</th></tr>
+<tr><td><code>INFO</code>, <code>CONFIG</code></td><td>Status und aktuelle Einstellungen anzeigen.</td></tr>
+<tr><td><code>SET &lt;Schlüssel&gt; &lt;Wert&gt;</code></td><td>Einstellung ändern (noch nicht gespeichert).</td></tr>
+<tr><td><code>SAVE</code>, <code>DEFAULTS</code></td><td>Speichern bzw. Standardwerte laden.</td></tr>
+<tr><td><code>BEACON</code></td><td>Zyklus starten. War der Access Point aktiv, startet das Board dafür neu. Eine Taste oder BOOT stoppt, danach ist das Board im Konfigurationsmodus.</td></tr>
+<tr><td><code>WIFI ON|OFF</code></td><td>Access Point ein- oder ausschalten.</td></tr>
+<tr><td><code>PARROT</code></td><td>Parrot-Zuhören starten.</td></tr>
+<tr><td><code>CW, TONE, QPSK, PLAY, ESPLAY</code></td><td>Testsendungen (Träger, Ton, Symbole, Datei). Sie senden.</td></tr>
+<tr><td><code>MEDIA, MEDIAERASE, MEDIAW, LEDTEST, HEAPS, S2TEST</code></td><td>Medien verwalten, LED-Test, Speicher, Encoder-Selbsttest.</td></tr>
+</table>
+<p>Nach dem Einschalten wartet das Board mit <code>auto ON</code> die Wartezeit (Standard 30 s) und sendet dann von selbst. <strong>Jede Eingabe, BOOT oder das Öffnen der Webseite bricht diesen Autostart ab.</strong></p>
+
+<h3>Schlüssel für <code>SET</code></h3>
+<table>
+<tr><th>Schlüssel</th><th>Bedeutung / Bereich</th></tr>
+<tr><td>call, loc</td><td>Rufzeichen (3 bis 15 Zeichen), Locator (4 oder 6 Zeichen, <code>-</code> = keiner)</td></tr>
+<tr><td>freq</td><td>Frequenz 2300,000 bis 2450,000 MHz</td></tr>
+<tr><td>sr, fec</td><td>Symbolrate 125/250/333/500/1000 kS; FEC 1/2 3/5 2/3 3/4 4/5 5/6 8/9 9/10</td></tr>
+<tr><td>level, amp</td><td>Pegel in dB (−40 bis −5) oder Amplitude 1 bis 480</td></tr>
+<tr><td>auto, wait</td><td>Autostart ein/aus, Wartezeit 10 bis 600 s</td></tr>
+<tr><td>mono, cam, pause</td><td>Dauer von Monoskop, Kamera und Pause in s (0 bis 3600)</td></tr>
+<tr><td>monosrc, cammode, pipbg</td><td>Quelle STD/VIDEO/IMAGE/LIVE; Kamera FULL/PIP; PiP-Hintergrund STD/IMAGE</td></tr>
+<tr><td>ovl, telem, led</td><td>Einblendung, Telemetrie (on/off); LED NORMAL/MIN/OFF</td></tr>
+<tr><td>camh, camv</td><td>Kamera horizontal/vertikal spiegeln</td></tr>
+<tr><td>parrot, preply, pstab</td><td>Parrot ein/aus, Antwortdauer 10 bis 250 s, Wartezeit 0 bis 30 s</td></tr>
+<tr><td>lo, xvtr</td><td>Externer Oszillator in MHz (0 = kein Mixer), Mixer SUM/DIFF</td></tr>
+<tr><td>dci, dcq</td><td>DC-Korrektur des Modulators (−100 bis 100)</td></tr>
+<tr><td>appass</td><td>WLAN-Passwort des Access Points (8 bis 23 Zeichen)</td></tr>
+</table>
+<h3>Neue Schlüssel und Befehle ab Firmware v1.3.0</h3>
+<p>Der Quelltext von v1.3.0 ist öffentlich (Repo <code>Photoluis/Esp32s3-cam-pdx-datv-beacon</code>); die Schlüssel stammen aus <code>ext_cfg.c</code>, <code>tele_cfg.c</code>, <code>station_seq.c</code> und <code>xtal_cal.c</code>. Die Konsole hat dafür die Gruppe „Erweitert (Firmware v1.3.0)“.</p>
+<table>
+<tr><th>Schlüssel</th><th>Bedeutung / Bereich</th></tr>
+<tr><td>wsta, wssid, wspass</td><td>Wi-Fi-Client: Heimnetz an/aus, Netzname (max. 32 Zeichen), Passwort (8 bis 63 Zeichen, <code>-</code> = offenes Netz). Bei Fehler startet der Hotspot <code>RUFZEICHEN-BEACON</code>.</td></tr>
+<tr><td>sdlist</td><td>microSD-Abfolge, Dateinamen mit <code>|</code> getrennt (max. 8 <code>.bin</code>, <code>-</code> = leer)</td></tr>
+<tr><td>gps, gpspin, gpsloc</td><td>GPS-Zeit (NEO-6M), Pin 14/2/3/19/20/45/46, Locator aus GPS</td></tr>
+<tr><td>slot, slots, slotpar</td><td>Synchrone Slots (an/aus), Länge 30/60/120 s, Sende-Slots even/odd</td></tr>
+<tr><td>mute, muten, muteh, mutetol</td><td>Stummer Parrot: Antworten 1 bis 10, gleiches Rufzeichen ignorieren 0 bis 240 min, SR-Toleranz 1 bis 30 %</td></tr>
+<tr><td>qso, qsomode, qsoevery, qsotries</td><td>QSO-Automatik zwischen zwei Baken: an/aus, <code>answer</code>|<code>cq</code>, CQ alle 1 bis 10 Slots, 1 bis 10 Wiederholungen</td></tr>
+<tr><td>tele, toff, tret, tpin, tcall0…9, tqsy1…6, tch0…20</td><td>Fernsteuerung mit Subaudio-Tonpaaren (experimentell): an/aus, BEACON OFF erlaubt, Rückkehr nach 0 bis 168 h, PIN, berechtigte Rufzeichen, QSY-Frequenzen, Kanalfunktionen. Nur die ersten vier stehen in der GUI; Rest per Befehlszeile.</td></tr>
+<tr><td>seq, seqen1…5, seqk5, seqd1…4, seqhang</td><td>PTT-Sequenzer mit 5 Relais (GPIO 1/42/41/47/21), Verzögerungen. Per Befehlszeile.</td></tr>
+<tr><td>xtal…</td><td>Quarzkorrektur mit der Temperatur (<code>XTAL</code> zeigt die Werte). Per Befehlszeile.</td></tr>
+</table>
+<table>
+<tr><th>Neue Befehle</th><th>Wirkung</th></tr>
+<tr><td><code>SDINFO</code>, <code>SDLOAD &lt;datei.bin&gt;</code>, <code>SDFORMAT CONFERMO</code></td><td>microSD: Karte, Platz, Dateien in <code>/beacon</code> anzeigen; Datei in den PSRAM lesen und prüfen (ohne Funk); Karte als FAT32 formatieren (löscht alles, das Wort <code>CONFERMO</code> ist Pflicht)</td></tr>
+<tr><td><code>EXT</code>, <code>TELE</code>, <code>XTAL</code>, <code>SEQ</code>, <code>TIME</code>, <code>SLOTINFO</code>, <code>QSOLOG [CLEAR]</code>, <code>TELESAFE</code></td><td>Anzeige der erweiterten Konfiguration, Uhr/GPS, Slotplan, QSO-Protokoll; <code>TELESAFE</code> speichert die aktuelle Konfiguration als „sichere“. Kein Funk.</td></tr>
+<tr><td><code>TIMESET &lt;unix_ms&gt;</code></td><td>Uhr von Hand setzen (Tests, ohne GPS)</td></tr>
+<tr><td><code>QSOTEST</code>, <code>QSOTX</code>, <code>QSORESET</code>, <code>SEQTEST</code>, <code>TONEDEC</code>, <code>TONETEST</code>, <code>RXBOARD</code></td><td>Prüfbefehle ohne Funk (simulierter Empfang, Relais-Test, Tondecoder)</td></tr>
+<tr><td><code>MUTE</code>, <code>SLOTRUN</code>, <code>NETPAUSE &lt;s&gt;</code>, <code>TELEOFF</code>, <code>TELEEXEC</code>, <code>TELEWIFI</code></td><td>Betriebsarten nach Neustart. <strong>MUTE und SLOTRUN senden.</strong> Die GUI fragt vor dem Senden nach Filter/Dummy-Load.</td></tr>
+</table>
+
+<h2>4. Der Ordner <code>tools/</code> im Repo</h2>
+<p>Hilfsskripte zum <strong>Vorbereiten</strong>, nicht im Betrieb der Bake gebraucht. Alle Beispiele laufen im Ordner <code>Esp32s3-cam-pdx-datv-beacon/tools/</code> unter Linux. Auf diesem Rechner sind Python mit <code>numpy</code>, <code>Pillow</code> und <code>pyserial</code> sowie <code>ffmpeg</code> mit <code>libx265</code> vorhanden.</p>
+<div class="warn"><strong>Port und Sendebetrieb:</strong> Die Skripte, die an die Bake schreiben, brauchen den seriellen Port <strong>exklusiv</strong>. Schließe vorher die Konsole (oder klicke dort auf <em>Trennen</em>) und den Browser-Tab mit dem Web-Serial-Zugriff. Die Bake darf dabei nicht senden. Der Port ist am CH340 meist <code>/dev/ttyUSB0</code>, sonst per <code>ls /dev/serial/by-id/</code> nachsehen. Im Beispiel steht <code>PORT</code> dafür.</div>
+
+<h3>Eigene Bilder und Videos auf die Bake bringen</h3>
+<p>Auf dem Board liegt ein Standard-Monoskop, das geschützt ist und sich nicht überschreiben lässt. Daneben gibt es zwei <em>eigene</em> Plätze: einen für ein Video und einen für ein Bild. Der Weg dorthin hat zwei Schritte: erst Datei erzeugen, dann hochladen. Die Webseite kann den Upload auch.</p>
+
+<h3><code>make_es.py</code> (Video in das Bake-Format)</h3>
+<p>Macht mit ffmpeg aus einem Bild oder Video eine Datei im Format <code>PDXES001</code>: H.265 640x360, 25 Bilder/s, AAC mono, genau 19,2 s lang (ein Vielfaches der Bild- und Tonrahmen, damit die Schleife ohne Sprung neu beginnt). Der Video-Bitrate richtet sich nach dem robustesten FEC (<code>--rate-fec</code>, Standard 1/2), die Datei passt also zu jedem FEC.</p>
+<table>
+<tr><th>Option</th><th>Bedeutung</th></tr>
+<tr><td><code>--video</code> / <code>--image</code></td><td>Quelle (kürzere Videos werden wiederholt, längere gekürzt)</td></tr>
+<tr><td><code>--audio</code>, <code>--audio-kbps</code></td><td>eigener Ton statt 1-kHz-Ton; AAC 32 bis 64 kbit/s</td></tr>
+<tr><td><code>--loops</code></td><td>Schleifenlänge in Vielfachen von 19,2 s (1 bis 5)</td></tr>
+<tr><td><code>--no-text</code>, <code>--no-band</code></td><td>ohne Schrift (Rufzeichen, Frequenz) und ohne Band mit Zähler</td></tr>
+<tr><td><code>--sr</code>, <code>--rate-fec</code></td><td>Symbolrate (333000) und FEC für die Bitrate-Berechnung</td></tr>
+<tr><td><code>-o</code></td><td>Ausgabedatei (Standard <code>out/mono_es.bin</code>)</td></tr>
+</table>
+<pre>mkdir -p out
+python3 make_es.py --video meinvideo.mp4 --loops 2 --no-band -o out/mein_es.bin
+python3 upload_media.py PORT VIDEO out/mein_es.bin</pre>
+
+<h3><code>make_bg.py</code> (Bild in das Bake-Format)</h3>
+<p>Erzeugt das 320x240-Bild (<code>PDXIMG01</code>, YUYV) für den PiP-Hintergrund oder ein eigenes Standbild. Das Bild wird mittig auf 4:3 geschnitten; seit v1.2.0 sendet die Bake das mittlere 16:9-Band (320x180), der Rest wird schwarz. Mit <code>--label</code> erscheint ein Name auf der Webseite.</p>
+<pre>python3 make_bg.py --image foto.jpg --label "Mein Bild" -o out/mein_bild.bin
+python3 upload_media.py PORT IMAGE out/mein_bild.bin</pre>
+
+<h3><code>upload_media.py</code> (hochladen und löschen)</h3>
+<p>Schickt eine Datei über die serielle Schnittstelle: <code>MEDIAW</code> mit Größe und CRC32, die Bake antwortet <code>READY</code>, dann folgen Blöcke zu 2048 Byte, jeder wird mit <code>ACK</code> bestätigt, am Ende prüft die Bake CRC und Inhalt (<code>OK …</code> oder <code>ERR …</code>). Ein halb geschriebenes File bleibt nicht im Flash. Bei <code>IMAGE</code> geht auch ein beliebiges Foto direkt, es wird hier auf 16:9 (320x180) umgerechnet.</p>
+<pre>python3 upload_media.py PORT IMAGE foto.jpg                 # Foto direkt
+python3 upload_media.py PORT VIDEO out/mein_es.bin          # vorbereitetes Video
+python3 upload_media.py PORT ERASE VIDEO                    # eigenes Video löschen
+python3 upload_media.py PORT ERASE IMAGE                    # eigenes Bild löschen</pre>
+<p>Danach in der Konsole <code>SET monosrc VIDEO</code> oder <code>SET monosrc IMAGE</code> wählen (und <code>SAVE</code>), damit die Bake das Hochgeladene sendet. Das Standard-Monoskop bleibt immer erhalten.</p>
+
+<h3><code>make_halloween.py</code> und <code>make_symbols.py</code></h3>
+<p><strong>make_halloween.py</strong> zeichnet Bild für Bild ein Halloween-Testbild (Sonnenuntergang, Mond, Kürbisse, Fledermäuse, Geist) mit selbst erzeugter Musik, 19,2 s lang, sodass die Schleife nahtlos läuft. <code>--callsign</code> setzt dein Rufzeichen unter „HAPPY HALLOWEEN“. Es ist ein fertiges Beispiel für eigene Videos.</p>
+<pre>python3 make_halloween.py --callsign DG7NDV -o out/halloween.mp4
+python3 make_es.py --video out/halloween.mp4 --audio out/halloween.wav --audio-kbps 48 --no-text --no-band -o out/halloween_es.bin
+python3 upload_media.py PORT VIDEO out/halloween_es.bin</pre>
+<p><strong>make_symbols.py</strong> erzeugt fertige Symboldateien (QPSK, 2 Bit je Symbol) für den Testbefehl <code>PLAY</code>. Nur für Messungen und Experimente nötig, nicht für den Betrieb. Zwei Arten: <code>prbs</code> (Zufallssymbole) und <code>dvbs2</code> (ein Testbild als fertiger DVB-S2-Strom, Schleife aus ganzen Paketen und Rahmen).</p>
+<pre>python3 make_symbols.py prbs --sr 333000 --seconds 10 -o out/prbs.bin
+python3 make_symbols.py dvbs2 --sr 333000 --fec 3/4 --seconds 20 --callsign DG7NDV --label-freq "2375.000 MHz" -o out/beacon.bin
+python3 -m esptool --port PORT write-flash 0x210000 out/beacon.bin</pre>
+
+<h3><code>serial_cmd.py</code> und <code>tx_ctl.py</code> (Befehle von der Kommandozeile)</h3>
+<p><strong>serial_cmd.py</strong> schickt Befehle, die <em>nicht</em> senden, und zeigt die Antworten. Das erste Argument nach dem Port ist die maximale Wartezeit je Befehl in Sekunden. Es lehnt Sendebefehle (<code>CW</code>, <code>TONE</code>, <code>QPSK</code>, <code>PLAY</code>, <code>ESPLAY</code>, <code>BEACON</code>) ab.</p>
+<pre>python3 serial_cmd.py PORT 5 "CONFIG" "INFO"
+python3 serial_cmd.py PORT 60 "CAMBENCH 320 240 100 300 12"   # Kameratest ohne HF</pre>
+<p><strong>tx_ctl.py</strong> ist für Befehle, die <strong>senden</strong>. Es öffnet den Port ohne Reset, schickt den Befehl und zeigt die Antworten bis <code>TX OFF</code>. Existiert die als drittes Argument genannte Stopp-Datei während der Aussendung, schickt es ein Zeichen und beendet damit die Aussendung.</p>
+<pre># 10 s unmodulierter Träger auf 2375 MHz, Pegel -20 dB (nur mit Dummy-Load oder Filter!)
+python3 tx_ctl.py PORT "CW 2375.000 -20dB 10"
+# mit Stopp-Datei: touch /tmp/stop beendet die Aussendung früher
+python3 tx_ctl.py PORT "QPSK 2375.000 333 -20dB 60" /tmp/stop 70</pre>
+<p>Argumente der Sendebefehle: <code>CW &lt;MHz&gt; &lt;Pegel&gt; &lt;Sekunden&gt;</code>; <code>QPSK &lt;MHz&gt; &lt;SR_kS&gt; &lt;Pegel&gt; &lt;Sekunden&gt;</code> (Zufallssymbole); <code>TONE &lt;MHz&gt; &lt;Offset_kHz&gt; &lt;Pegel&gt; &lt;Sekunden&gt;</code>. Pegel in dB (0 = Maximum, z. B. <code>-7.6dB</code>) oder Amplitude 1 bis 480. Testbefehle senden höchstens 300 s.</p>
+
+<h3><code>ts_capture.py</code> und <code>ts_timing.py</code> (Transportstrom prüfen)</h3>
+<p><strong>ts_capture.py</strong> lässt die Firmware den Transportstrom ihres Multiplexers <em>ohne HF</em> als Hexzeilen ausgeben und speichert ihn als <code>.ts</code>-Datei. Modus: <code>TSDUMP</code> (Standard-Monoskop, Vorgabe), <code>CAMDUMP</code>, <code>PIPDUMP</code>, <code>IMGDUMP</code> (Live-Modi). <strong>ts_timing.py</strong> rechnet für jedes PES-Paket die Ankunftszeit aus dem PCR aus und vergleicht sie mit dem PTS. Der <em>Margin</em> = PTS − Ankunft muss positiv und groß genug sein; sonst bekommt ein Empfänger die Daten zu spät und wirft sie weg (Ruckeln im Bild).</p>
+<pre>python3 ts_capture.py PORT 20000 out/capture.ts CAMDUMP     # 20000 Pakete zu 188 Byte
+python3 ts_timing.py out/capture.ts
+ffprobe out/capture.ts                                       # die Datei lässt sich auch ansehen</pre>
+
+<h3><code>gen_font.py</code> und <code>md2pdf.py</code> (Werkzeuge zum Bauen)</h3>
+<p><strong>gen_font.py</strong> macht aus einer TrueType-Schrift die 8x16-Bildschirmschrift <code>firmware/main/font8x16.h</code> für die Einblendung (ASCII 32 bis 126, ein Byte je Zeile, Bit 7 links). Nur nötig, wenn du eine andere Schrift willst; danach muss die Firmware neu gebaut werden.</p>
+<pre>python3 gen_font.py /usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf ../firmware/main/font8x16.h</pre>
+<p><strong>md2pdf.py</strong> macht aus den Markdown-Anleitungen in <code>docs/</code> ein PDF: Es erzeugt ein HTML und lässt Chrome oder Edge ohne Oberfläche (<code>--headless --print-to-pdf</code>) drucken. <code>google-chrome</code> ist hier vorhanden.</p>
+<pre>python3 md2pdf.py -o ../docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf   # ganzes Projektdokument
+python3 md2pdf.py --presentazioni                                # Präsentationen, ein PDF je Sprache</pre>
+
+<h3>Unterordner</h3>
+<ul>
+<li><strong><code>dvbs2/</code></strong> Referenz-Encoder in Python: <code>encoder.py</code> (nach ETSI EN 302 307-1), <code>etsi_tables.py</code> (Tabellen), <code>gen_c_tables.py</code> (erzeugt <code>firmware/main/dvbs2_tables.h</code>), <code>make_s2test.py</code> und <code>test_encoder.py</code> (Tests). Die Firmware wird mit dem Befehl <code>S2TEST</code> bitgenau dagegen geprüft.</li>
+<li><strong><code>parrot/</code></strong> Referenz-Empfänger des Parrot in Python (<code>s2_rx.py</code>, Synthese <code>s2_synth.py</code>) und C (<code>c/</code>), dazu <code>rx_capture.py</code>, <code>rx_stream.py</code>, <code>rx_load.py</code> und Tests (<code>test_p0.py</code>, <code>test_p0b.py</code>). Damit wurde die Dekodierung am PC entwickelt, bevor sie in die Firmware kam.</li>
+<li><strong><code>windows_pkg/</code></strong> Windows-Paket zum Flashen ohne Python: <code>1_INSTALL_FULL_erase.bat</code> (Erstinstallation, löscht das Board) und <code>2_UPDATE_firmware_only.bat</code> (Update, Einstellungen und eigene Bilder bleiben). Port COM mit CH340 wählen; schlägt die Verbindung fehl: BOOT halten, RST tippen, BOOT loslassen.</li>
+</ul>
+
+<h2>5. Quelltext auf Englisch</h2>
+<p>Im Original unter <code>Esp32s3-cam-pdx-datv-beacon/</code> (Git hat den italienischen Stand, <code>git diff</code> zeigt jede Änderung) sind übersetzt:</p>
+<ul>
+<li>alle Kommentare und Textausgaben in <code>firmware/main/*.c</code> und <code>*.h</code>,</li>
+<li>alle Python-Skripte in <code>tools/</code> mit Hilfetexten und Meldungen,</li>
+<li>die Windows-Dateien in <code>tools/windows_pkg/</code> (nur noch Englisch),</li>
+<li>die Meldungstabelle in <code>firmware/main/web/index.html</code>. Die Webseite hat weiter ihre 11 Sprachen, darunter Italienisch als Auswahl.</li>
+</ul>
+<p><strong>Auch auf Englisch:</strong> die Dokumente in <code>docs/</code> (<code>PROGETTO.md</code>, <code>MONOSCOPIO.md</code>, <code>PARROT*.md</code>, <code>PUBBLICAZIONE.md</code>, <code>DIFFUSIONE.md</code>, <code>TEST_*.md</code>, <code>RELEASE_v*.md</code>, <code>ANTENNA_IPEX.md</code>), <code>CHANGELOG.md</code>, die Kommentare in <code>sdkconfig.defaults</code>, <code>partitions.csv</code> und <code>.gitignore</code>, das PDF <code>docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf</code> (neu aus der englischen Doku erzeugt). Die Dateinamen (zum Beispiel <code>PROGETTO.md</code>) habe ich nicht geändert, weil Verweise darauf zeigen.</p>
+<p><strong>Bewusst italienisch geblieben:</strong> <code>README_it.md</code>, <code>INSTALL_it.md</code>, <code>PARROT_GUIDE_it.md</code>, die italienische Präsentation <code>PRESENTAZIONE_it.md</code> und das italienische Beispiel für Social Media in <code>DIFFUSIONE.md</code>. Sie sind Sprachfassungen. Die Präsentations-PDFs in <code>docs/presentazione/</code> sind unverändert.</p>
+<p><strong>Gebaut:</strong> ESP-IDF v6.1 liegt in <code>/home/dg7ndv/esp/esp-idf</code> (Umgebung laden: <code>. ~/esp/esp-idf/export.sh</code>). Der Build der englischen Quellen klappt (<code>cd Esp32s3-cam-pdx-datv-beacon/firmware; idf.py build</code>). Ergebnis im Ordner <code>image_en/</code>:</p>
+<ul>
+<li><code>ESP32-S3-CAM_PDX_DATV_Beacon_v1.2.0_en_full.bin</code>: komplettes Image (Bootloader, Partitionen, Firmware, Standard-Testbild, PiP-Hintergrund), schreiben bei <code>0x0</code>. Löscht Einstellungen und eigene Bilder.</li>
+<li><code>beacon_app_en_v1.2.0.bin</code>: nur die Firmware, schreiben bei <code>0x10000</code>. Behält die Einstellungen.</li>
+</ul>
+<p><strong>Stand:</strong> Dieses Repo (Ordner <code>Esp32s3-cam-pdx-datv-beacon_v1.3.0_de</code>) enthält die <strong>Originalquellen v1.3.0</strong> (IZ7PDX, GPL-3.0) mit englischer Übersetzung. Probe-Build mit ESP-IDF v6.1 für ESP32-S3 gelingt (Image 0x1cf860 Byte, 9 % frei in der 2-MB-App-Partition). Es wurde <strong>nicht geflasht</strong> und nichts gesendet.</p>
+
+<h2>6. Geräte und Dateien</h2>
+<table>
+<tr><th>Was</th><th>Wo</th></tr>
+<tr><td>Board (ESP32-S3-CAM, GooUuu)</td><td>MAC <code>1C:29:04:31:07:4C</code>, 16 MB Flash, in <code>/home/dg7ndv/batch/Device.txt</code></td></tr>
+<tr><td>Konsole, Icon, Starter</td><td><code>beacon_konsole.py</code>, <code>icon_zeichnen.py</code>, <code>beacon_konsole.desktop</code>, <code>beacon_konsole_icon_*.png</code></td></tr>
+<tr><td>Repo (heruntergeladen)</td><td><code>Esp32s3-cam-pdx-datv-beacon/</code> (Firmware, Doku, tools)</td></tr>
+<tr><td>Konfigurationsplätze, Port, Logs</td><td><code>slots.json</code>, <code>beacon_konsole.json</code>, <code>logs/</code></td></tr>
+</table>
+</main>
+<h2>API der Konsole (Port mitnutzen)</h2>
+<p>Die laufende <code>beacon_konsole.py</code> öffnet einen TCP-Port <code>127.0.0.1:7788</code> (nur lokal). Andere Programme und Claude nutzen so den USB-Port der Konsole mit, ohne ihn selbst zu öffnen (kein Reset des Boards). Eine Zeile ist ein Befehl an die Bake, Zeilen mit <code>!</code> steuern die Konsole.</p>
+<pre>./beacon_api.py '!status'        # verbunden?
+./beacon_api.py INFO -w 4        # Befehl senden, 4 s Antwort mitlesen
+./beacon_api.py '!log' 30        # letzte 30 Zeilen
+./beacon_api.py --watch          # laufend mitlesen
+./beacon_api.py '!connect'       # Konsole verbindet den Port (Board startet dabei neu)</pre>
+<p>Steuerbefehle: <code>!help !status !log [N] !watch !unwatch !connect [Port] !disconnect !quit</code>. <b>Achtung:</b> <code>BEACON</code> über die API fragt nicht nach dem Filter; jede Taste bricht den AUTO-TX-Countdown ab. Die Ausgabe der Konsole ist farbig (Befehle blau, BEACON grün, Fehler rot, Boot-Log grau).</p>
+</body>
+</html>

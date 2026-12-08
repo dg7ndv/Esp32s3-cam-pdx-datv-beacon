@@ -1,5 +1,5 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * QSO automatico negli slot: vedi qso_auto.h. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Automatic QSO in the slots: see qso_auto.h. */
 #include "qso_auto.h"
 
 #include <math.h>
@@ -13,7 +13,7 @@
 #include "pdx_time.h"
 #include "tele_cfg.h"
 
-/* ------------------------------------------------------------------------------------------------ messaggi */
+/* ------------------------------------------------------------------------------------------------ messages */
 
 static bool is_call(const char *s)
 {
@@ -60,7 +60,7 @@ bool qso_parse(const char *provider, qso_msg_t *m)
     int n = 0;
     for (char *save = NULL, *t = strtok_r(b, " ", &save); t && n < 5; t = strtok_r(NULL, " ", &save)) w[n++] = t;
     if (n < 2 || strcmp(w[0], "QSO")) return false;
-    if (!strcmp(w[1], "CQ")) {                         /* il locatore è facoltativo */
+    if (!strcmp(w[1], "CQ")) {                         /* the locator is optional */
         m->type = QM_CQ;
         if (n >= 3 && is_loc(w[2])) snprintf(m->loc, sizeof(m->loc), "%s", w[2]);
         return true;
@@ -91,17 +91,17 @@ void qso_format(const qso_msg_t *m, char *out, unsigned n)
     }
 }
 
-/* ------------------------------------------------------------------------------------------------ stato */
+/* ------------------------------------------------------------------------------------------------ state */
 
 #define QS_MAGIC 0x51534F31u                         /* "QSO1" */
 typedef struct {
     uint32_t magic;
-    int32_t next;                                    /* messaggio da trasmettere al prossimo slot di TX (QM_*) */
-    int32_t last;                                    /* ultimo messaggio trasmesso */
+    int32_t next;                                    /* message to transmit in the next TX slot (QM_*) */
+    int32_t last;                                    /* last message transmitted */
     char dx[16], dx_loc[7];
     int32_t rpt_sent, rpt_rcvd;
-    uint32_t tries;                                  /* volte che "next" è già stato trasmesso senza risposta */
-    uint32_t cq_count;                               /* slot di TX liberi dall'ultimo CQ */
+    uint32_t tries;                                  /* times "next" has already been transmitted without a reply */
+    uint32_t cq_count;                               /* free TX slots since the last CQ */
     uint32_t crc;
 } qso_state_t;
 RTC_NOINIT_ATTR static qso_state_t S;
@@ -126,22 +126,22 @@ void qso_before_reboot(void) { S.crc = st_crc(); }
 
 const char *qso_dx(void) { return S.dx; }
 
-static const char *const NAMES[] = {"-", "CQ", "rapporto", "R", "RR73", "73"};
+static const char *const NAMES[] = {"-", "CQ", "report", "R", "RR73", "73"};
 
 void qso_state_text(char *out, unsigned n)
 {
-    if (S.next == QM_NONE && !S.dx[0]) { snprintf(out, n, "a riposo"); return; }
-    if (S.next == QM_NONE) { snprintf(out, n, "QSO con %s: in attesa", S.dx); return; }
-    if (S.next == QM_CQ) { snprintf(out, n, "chiamata CQ"); return; }
-    snprintf(out, n, "QSO con %s: prossimo invio %s (gia' inviato %u volte)", S.dx, NAMES[S.next], (unsigned)S.tries);
+    if (S.next == QM_NONE && !S.dx[0]) { snprintf(out, n, "idle"); return; }
+    if (S.next == QM_NONE) { snprintf(out, n, "QSO with %s: waiting", S.dx); return; }
+    if (S.next == QM_CQ) { snprintf(out, n, "calling CQ"); return; }
+    snprintf(out, n, "QSO with %s: next to send %s (already sent %u times)", S.dx, NAMES[S.next], (unsigned)S.tries);
 }
 
-/* ------------------------------------------------------------------------------------------------ registro */
+/* ------------------------------------------------------------------------------------------------ log */
 
 #define NVS_NS "beacon"
 #define NVS_KEY "qsolog"
 typedef struct {
-    uint32_t n;                                      /* QSO registrati in tutto */
+    uint32_t n;                                      /* QSOs logged in total */
     qso_log_t e[QSO_LOG_N];
 } qso_book_t;
 
@@ -182,8 +182,8 @@ static void log_qso(void)
     e->rcvd = (int8_t)S.rpt_rcvd;
     b->n++;
     const bool ok = book_save(b);
-    printf("QSO REGISTRATO #%u: %s %s rapporti %+d / %+d%s\n", (unsigned)b->n, S.dx, S.dx_loc, (int)S.rpt_sent,
-           (int)S.rpt_rcvd, ok ? "" : " (ERRORE NVS)");
+    printf("QSO LOGGED #%u: %s %s reports %+d / %+d%s\n", (unsigned)b->n, S.dx, S.dx_loc, (int)S.rpt_sent,
+           (int)S.rpt_rcvd, ok ? "" : " (NVS ERROR)");
     free(b);
 }
 
@@ -214,7 +214,7 @@ void qso_log_print(void)
     qso_book_t *b = malloc(sizeof(*b));
     if (!b) return;
     book_load(b);
-    printf("QSOLOG %u QSO registrati (ultimi %u):\n", (unsigned)b->n, (unsigned)QSO_LOG_N);
+    printf("QSOLOG %u QSOs logged (last %u):\n", (unsigned)b->n, (unsigned)QSO_LOG_N);
     const uint32_t cnt = b->n < QSO_LOG_N ? b->n : QSO_LOG_N;
     for (uint32_t i = 0; i < cnt; i++) {
         const qso_log_t *e = &b->e[(b->n - 1 - i) % QSO_LOG_N];
@@ -232,7 +232,7 @@ bool qso_log_clear(void)
     return ok;
 }
 
-/* ------------------------------------------------------------------------------------------------ passi */
+/* ------------------------------------------------------------------------------------------------ steps */
 
 bool qso_tx(const char *my_loc, bool cq, unsigned cq_every, qso_msg_t *out)
 {
@@ -248,7 +248,7 @@ bool qso_tx(const char *my_loc, bool cq, unsigned cq_every, qso_msg_t *out)
     if (S.next == QM_CQ || S.next == QM_RPT) snprintf(out->loc, sizeof(out->loc), "%.6s", my_loc ? my_loc : "");
     S.last = S.next;
     S.tries++;
-    if (S.next == QM_73) { S.next = QM_NONE; }           /* i saluti si mandano una volta: poi a riposo */
+    if (S.next == QM_73) { S.next = QM_NONE; }           /* the greetings are sent once: then idle */
     return true;
 }
 
@@ -283,11 +283,11 @@ void qso_rx(const char *my_call, const char *from, const char *provider, float m
     if (got) {
         char t[48];
         qso_format(&m, t, sizeof(t));
-        printf("QSO ricevuto da %s: \"%s\"%s\n", from, t, to_me ? " (per me)" : "");
+        printf("QSO received from %s: \"%s\"%s\n", from, t, to_me ? " (for me)" : "");
     }
-    /* risposte attese, in ordine di priorità */
+    /* expected replies, in order of priority */
     if (to_me && m.type == QM_RPT && (S.last == QM_CQ || S.next == QM_NONE)) {
-        /* risposta al mio CQ con il rapporto: R + il mio rapporto */
+        /* reply to my CQ with the report: R + my report */
         snprintf(S.dx_loc, sizeof(S.dx_loc), "%s", m.loc);
         S.rpt_rcvd = m.rpt;
         S.rpt_sent = clamp_rpt(mer);
@@ -296,9 +296,9 @@ void qso_rx(const char *my_call, const char *from, const char *provider, float m
     }
     if (to_me && from_dx && m.type == QM_R && (S.last == QM_RPT || S.last == QM_RR73)) {
         S.rpt_rcvd = m.rpt;
-        if (S.last == QM_RPT) log_qso();                 /* rapporti scambiati: QSO valido */
-        else if (S.tries >= max_tries) { printf("QSO %s: RR73 ripetuto %u volte, fine\n", S.dx, (unsigned)S.tries); qso_reset(); return; }
-        S.next = QM_RR73;                                /* RR73 (di nuovo, se non l'ha sentito) */
+        if (S.last == QM_RPT) log_qso();                 /* reports exchanged: valid QSO */
+        else if (S.tries >= max_tries) { printf("QSO %s: RR73 repeated %u times, end\n", S.dx, (unsigned)S.tries); qso_reset(); return; }
+        S.next = QM_RR73;                                /* RR73 (again, if it did not hear it) */
         if (S.last == QM_RPT) S.tries = 0;
         return;
     }
@@ -308,34 +308,34 @@ void qso_rx(const char *my_call, const char *from, const char *provider, float m
         return;
     }
     if (to_me && from_dx && m.type == QM_73) {
-        printf("QSO %s: 73 ricevuto, fine\n", S.dx);
+        printf("QSO %s: 73 received, end\n", S.dx);
         qso_reset();
         return;
     }
     if (got && m.type == QM_CQ && S.next == QM_NONE && (S.last == QM_NONE || S.last == QM_CQ || S.last == QM_73 ||
                                                        S.last == QM_RR73)) {
-        /* un CQ mentre sono libero: rispondo con il rapporto */
+        /* a CQ while I am free: I reply with the report */
         snprintf(S.dx_loc, sizeof(S.dx_loc), "%s", m.loc);
         S.rpt_sent = clamp_rpt(mer);
         S.rpt_rcvd = 0;
         go(QM_RPT, from);
         return;
     }
-    /* niente di atteso */
+    /* nothing expected */
     switch (S.last) {
-    case QM_CQ:                                          /* CQ senza risposta: a riposo, si richiama più avanti */
+    case QM_CQ:                                          /* CQ without reply: idle, call again later */
         if (S.next == QM_NONE || S.next == QM_CQ) { S.next = QM_NONE; S.last = QM_NONE; }
         break;
     case QM_RPT:
     case QM_R:
         if (S.tries >= max_tries) {
-            printf("QSO con %s abbandonato dopo %u tentativi\n", S.dx, (unsigned)S.tries);
+            printf("QSO with %s abandoned after %u attempts\n", S.dx, (unsigned)S.tries);
             qso_reset();
         } else {
-            S.next = S.last;                             /* si ripete lo stesso passo */
+            S.next = S.last;                             /* the same step is repeated */
         }
         break;
-    case QM_RR73:                                        /* nessuna R ripetuta: l'altro ha ricevuto, fine */
+    case QM_RR73:                                        /* no repeated R: the other side has received, end */
     case QM_73:
         qso_reset();
         break;

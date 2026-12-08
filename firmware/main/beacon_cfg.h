@@ -46,12 +46,12 @@ typedef struct {
 #define PDX_CAMFLIP_H 1u
 #define PDX_CAMFLIP_V 2u
 
-/* PDX_MONO_SD (30/11): scaletta di monoscopi .bin sulla microSD, un file per ciclo a rotazione (ext_cfg.h) */
+/* PDX_MONO_SD (30/11): playlist of test card .bin files on the microSD, one file per cycle in rotation (ext_cfg.h) */
 enum { PDX_MONO_STD, PDX_MONO_USR_VIDEO, PDX_MONO_USR_IMAGE, PDX_MONO_LIVE, PDX_MONO_SD, PDX_MONO_N };
 enum { PDX_XVTR_SUM, PDX_XVTR_DIFF };
-/* in fondo le velocità basse (aggiunte dopo: gli indici salvati in NVS restano validi) */
+/* low rates at the end (added later: the indices saved in NVS stay valid) */
 enum { PDX_SR_333, PDX_SR_125, PDX_SR_250, PDX_SR_500, PDX_SR_1000, PDX_SR_40, PDX_SR_50, PDX_SR_66, PDX_SR_100, PDX_SR_N };
-#define PDX_SR_SHORTF 100000u   /* sotto questo SR frame corti (16200 bit): il primo frame arriva prima (ESP32-ATV) */
+#define PDX_SR_SHORTF 100000u   /* below this SR short frames (16200 bits): the first frame arrives sooner (ESP32-ATV) */
 uint32_t pdx_cfg_sr(const pdx_cfg_t *c);   /* symbol rate in S/s */
 
 #define PDX_LO_MAX_KHZ 100000000u   /* 100 GHz */
@@ -84,16 +84,16 @@ const char *pdx_cfg_set(pdx_cfg_t *c, const char *key, const char *value);
 /* pause between one cycle and the next (s seconds, TX off): false if stopped. With the Parrot on it listens and may restart */
 typedef bool (*pdx_pause_fn)(const pdx_cfg_t *c, uint32_t s);
 uint32_t pdx_beacon_run(const pdx_cfg_t *c, pdx_rf_abort_fn tx_abort, pdx_pause_fn pause_fn);
-/* un segmento del ciclo (monoscopio o camera) di secs secondi, usato anche dagli slot sincronizzati; false se la TX
- * è stata fermata. qso1..qso3 (facoltativi): righe del QSO automatico in sovrimpressione, qso_prov = fornitore SDT */
+/* one segment of the cycle (test card or camera) of secs seconds, also used by the synchronized slots; false if the TX
+ * was stopped. qso1..qso3 (optional): lines of the automatic QSO in the overlay, qso_prov = SDT provider */
 bool pdx_beacon_segment(const pdx_cfg_t *c, uint32_t cycle, bool mono, uint32_t secs, pdx_rf_abort_fn tx_abort,
                         bool *sent, const char *qso1, const char *qso2, const char *qso_prov);
-/* nome del file SD che il prossimo segmento userà (per la seriale e la dashboard), "" se nessuno */
+/* name of the SD file that the next segment will use (for the serial port and the dashboard), "" if none */
 const char *pdx_sd_next_name(void);
 
-/* ultimo errore della camera nel ciclo (NULL = nessuno; count = segmenti camera falliti di fila); vale anche dopo il
- * riavvio software di fine TX */
+/* last camera error in the cycle (NULL = none; count = camera segments failed in a row); also valid after the
+ * software restart at the end of TX */
 const char *pdx_cam_last_error(uint32_t *count);
 
-/* numero decimale con la virgola o con il punto (come strtod) */
+/* decimal number with a comma or a point (like strtod) */
 double pdx_strtod_dec(const char *s, char **end);

@@ -1,13 +1,13 @@
-"""PDX Beacon Studio (IZ7PDX, GPL-3.0) - app Windows per l'ESP32-S3-CAM_PDX DATV Beacon.
+"""PDX Beacon Studio (IZ7PDX, GPL-3.0) - Windows app for the ESP32-S3-CAM_PDX DATV Beacon.
 
-Schede:
-  Monoscopio .bin   video o immagine -> monoscopio PDXES001 pronto da caricare, con stima dei 3 MB e anteprima
-                    (facoltativo: toni di telecontrollo di un canale CH00-CH20 sommati all'audio)
-  Telecontrollo     toni sub-audio di un canale come WAV, MP4 per il trasmettitore o monoscopio .bin, con verifica
-                    automatica; verifica di qualsiasi file con il riconoscitore del beacon
-  Carica sul beacon microSD via Wi-Fi, Wi-Fi (dashboard) o USB (COM): stato della scheda, caricamento, cancellazione
+Tabs:
+  Test card .bin    video or image -> PDXES001 test card ready to upload, with 3 MB estimate and preview
+                    (optional: remote-control tones of a channel CH00-CH20 added to the audio)
+  Remote control    sub-audio tones of a channel as WAV, MP4 for the transmitter or .bin test card, with automatic
+                    verification; verification of any file with the beacon recognizer
+  Upload to beacon  microSD via Wi-Fi, Wi-Fi (dashboard) or USB (COM): board status, upload, deletion
 
-Interfaccia in 12 lingue (i18n.py, lang/*.py); la lingua si sceglie in alto a destra (riavvio automatico).
+Interface in 12 languages (i18n.py, lang/*.py); the language is chosen at the top right (automatic restart).
 
   python pdx_studio.py
 """
@@ -74,16 +74,16 @@ def dark_palette() -> QPalette:
 
 
 def open_path(p) -> None:
-    """apre un file o una cartella con il programma del sistema (Windows, Linux, macOS)"""
+    """opens a file or a folder with the system program (Windows, Linux, macOS)"""
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
 
 
 def flt(desc_key: str, patterns: str) -> str:
-    """filtro dei file per le finestre di scelta: descrizione tradotta + 'Tutti i file'"""
+    """file filter for the choice dialogs: translated description + 'All files'"""
     return f"{T(desc_key)} ({patterns})" + ALL_FILES.format(all=T("f_all"))
 
 
-# ------------------------------------------------------------------------------------------------- lavori in sottofondo
+# ------------------------------------------------------------------------------------------------- background jobs
 
 class _Signals(QObject):
     log = Signal(str)
@@ -93,10 +93,10 @@ class _Signals(QObject):
 
 
 class Job(QRunnable):
-    """esegue fn(log, progress) fuori dall'interfaccia; i risultati tornano con i segnali.
+    """runs fn(log, progress) outside the interface; the results come back with signals.
 
-    Il lavoro resta in vita (Job._live) finché l'esito non è stato consegnato: altrimenti, finita run(), l'oggetto
-    dei segnali veniva distrutto e le funzioni lambda collegate a done/error non venivano mai chiamate."""
+    The job stays alive (Job._live) until the result has been delivered: otherwise, once run() finished, the signals
+    object was destroyed and the lambda functions connected to done/error were never called."""
     _live: set = set()
 
     def __init__(self, fn):
@@ -108,19 +108,19 @@ class Job(QRunnable):
         self.s.error.connect(self._release)
 
     def _release(self, *_):
-        QTimer.singleShot(0, lambda: Job._live.discard(self))     # dopo le altre consegne dello stesso esito
+        QTimer.singleShot(0, lambda: Job._live.discard(self))     # after the other deliveries of the same result
 
     def run(self):
         try:
             self.s.done.emit(self.fn(self.s.log.emit, self.s.progress.emit))
-        except Exception as e:  # noqa: BLE001 - qualsiasi errore va mostrato all'utente
+        except Exception as e:  # noqa: BLE001 - any error must be shown to the user
             msg = str(e) or e.__class__.__name__
             if not isinstance(e, (RuntimeError, ValueError, OSError)):
                 msg += "\n" + traceback.format_exc(limit=3)
             self.s.error.emit(msg)
 
 
-# ------------------------------------------------------------------------------------------------- anteprima video
+# ------------------------------------------------------------------------------------------------- video preview
 
 class PreviewDialog(QDialog):
     def __init__(self, mp4: Path, title: str, parent=None):
@@ -159,7 +159,7 @@ class PreviewDialog(QDialog):
         super().closeEvent(e)
 
 
-# ------------------------------------------------------------------------------------------------- scheda 1: monoscopio
+# ------------------------------------------------------------------------------------------------- tab 1: test card
 
 class DropPreview(QLabel):
     dropped = Signal(str)
@@ -210,7 +210,7 @@ class MonoscopeTab(QWidget):
         self._thumb_timer = QTimer(self, singleShot=True, interval=250, timeout=self._load_thumb)
 
         root = QHBoxLayout(self)
-        # --- sinistra: sorgente e anteprima
+        # --- left: source and preview
         left = QVBoxLayout()
         self.preview = DropPreview()
         self.preview.dropped.connect(self.open_source)
@@ -241,7 +241,7 @@ class MonoscopeTab(QWidget):
         left.addLayout(brow)
         root.addLayout(left, 3)
 
-        # --- destra: impostazioni
+        # --- right: settings
         right = QVBoxLayout()
         g = QGroupBox(T("m_g_video"))
         f = QFormLayout(g)
@@ -367,7 +367,7 @@ class MonoscopeTab(QWidget):
         self.fit_group.buttonToggled.connect(lambda *_: self._thumb_timer.start())
         self.update_estimate()
 
-    # --- sorgente
+    # --- source
     def _browse(self):
         p, _ = QFileDialog.getOpenFileName(self, T("m_pick"), "",
                                            flt("f_media", "*.mp4 *.mov *.mkv *.avi *.m4v *.webm *.ts *.mpg *.jpg *.jpeg "
@@ -450,7 +450,7 @@ class MonoscopeTab(QWidget):
         self.callsign.setEnabled(on)
         self.freq.setEnabled(on)
 
-    # --- stima
+    # --- estimate
     def update_estimate(self):
         e = core.estimate(self.sr.currentData(), self.fec.currentData(), self.loops.currentData(), self.akbps.currentData())
         frac = e.bytes_est / core.USER_MAX
@@ -472,7 +472,7 @@ class MonoscopeTab(QWidget):
         self.est_lbl.setText(txt)
         self.make_btn.setEnabled(e.fits and not self.busy)
 
-    # --- creazione
+    # --- creation
     def make_bin(self):
         stem = self.info.path.stem if self.info else "monoscope_std"
         default = str(Path.home() / "Documents" / core.bin_file_name(stem, self.sr.currentData(), self.fec.currentData()))
@@ -546,10 +546,10 @@ class MonoscopeTab(QWidget):
         self.pool.start(job)
 
 
-# ------------------------------------------------------------------------------------------------- scheda: telecontrollo
+# ------------------------------------------------------------------------------------------------- tab: remote control
 
 class TeleTab(QWidget):
-    """toni sub-audio di un canale: WAV, MP4 per il trasmettitore, monoscopio .bin (scheda Monoscopio); verifica"""
+    """sub-audio tones of a channel: WAV, MP4 for the transmitter, .bin test card (Test card tab); verification"""
     to_monoscope = Signal(int, float)
 
     def __init__(self, pool: QThreadPool):
@@ -560,7 +560,7 @@ class TeleTab(QWidget):
         self.last: Path | None = None
         root = QHBoxLayout(self)
 
-        # --- sinistra: tabella dei canali
+        # --- left: channel table
         left = QVBoxLayout()
         g = QGroupBox(T("t_g_channels"))
         v = QVBoxLayout(g)
@@ -592,7 +592,7 @@ class TeleTab(QWidget):
         left.addWidget(g)
         root.addLayout(left, 3)
 
-        # --- destra: produzione e verifica
+        # --- right: production and verification
         right = QVBoxLayout()
         g = QGroupBox(T("t_g_tones"))
         f = QFormLayout(g)
@@ -687,7 +687,7 @@ class TeleTab(QWidget):
         self.table.selectRow(0)
         self._kind_changed()
 
-    # --- scelte
+    # --- choices
     def _row_changed(self):
         rows = self.table.selectionModel().selectedRows()
         if rows and rows[0].row() != self.ch.currentIndex():
@@ -747,7 +747,7 @@ class TeleTab(QWidget):
         self.log.appendPlainText(T("error") + ": " + msg)
         QMessageBox.critical(self, APP_NAME, msg)
 
-    # --- azioni
+    # --- actions
     def make(self):
         ch, level, k = self.ch.currentData(), self.level.value(), self.kind.currentData()
         if k == "bin":
@@ -782,7 +782,7 @@ class TeleTab(QWidget):
         self._run(fn, out_p)
 
     def make_pd4set(self, level: float):
-        """i 21 cartelli CH00-CH20 in .ts per la sorgente MEDIA del Pd4Pdx (trasmessi in copia, in loop)"""
+        """the 21 slides CH00-CH20 as .ts for the MEDIA source of the Pd4Pdx (transmitted as a copy, in a loop)"""
         d = QFileDialog.getExistingDirectory(self, T("t_pd4_folder"), str(Path.home() / "Documents"))
         if not d:
             return
@@ -831,7 +831,7 @@ class TeleTab(QWidget):
         self.pool.start(job)
 
 
-# ------------------------------------------------------------------------------------------------- scheda: caricamento
+# ------------------------------------------------------------------------------------------------- tab: upload
 
 class UploadTab(QWidget):
     def __init__(self, pool: QThreadPool):
@@ -931,7 +931,7 @@ class UploadTab(QWidget):
         if on:
             self.log.appendPlainText(T("u_usb_warn"))
 
-    # --- porte e file
+    # --- ports and files
     def refresh_ports(self):
         cur = self.port.currentData()
         self.port.clear()
@@ -941,7 +941,7 @@ class UploadTab(QWidget):
             self.port.addItem(T("u_noport"), None)
         else:
             i = max(0, self.port.findData(cur))
-            for k in range(self.port.count()):                  # preferisce il CH340 della scheda
+            for k in range(self.port.count()):                  # prefers the CH340 of the board
                 if cur is None and "CH340" in self.port.itemText(k):
                     i = k
             self.port.setCurrentIndex(i)
@@ -985,7 +985,7 @@ class UploadTab(QWidget):
         self.file_info.style().polish(self.file_info)
         self.up_btn.setEnabled(self.kind is not None and not self.busy)
 
-    # --- operazioni sulla scheda
+    # --- operations on the board
     def _target(self) -> tuple[str, str]:
         if self.via_sd.isChecked():
             return "sd", self.host.text().strip() or core.DEFAULT_HOST
@@ -1053,8 +1053,8 @@ class UploadTab(QWidget):
 
     @staticmethod
     def _present(mode: str, where: str, kind: str, name: str = "") -> str:
-        """descrizione di ciò che la scheda ha oggi nell'area personalizzata di quel tipo ('' se vuota);
-        sulla microSD: il file con lo stesso nome"""
+        """description of what the board currently has in the custom area of that type ('' if empty);
+        on the microSD: the file with the same name"""
         if mode == "sd":
             j = core.wifi_sd_list(where)
             if not j.get("ok"):
@@ -1067,7 +1067,7 @@ class UploadTab(QWidget):
             m = core.wifi_status(where).get("media", {})
             cur = str(m.get("es_usr" if kind == "VIDEO" else "img_usr", "?"))
             return "" if cur.lower().startswith("assente") or cur.lower().startswith("absent") else cur
-        key = "video personalizzato" if kind == "VIDEO" else "immagine personalizzata"   # testi del firmware (MEDIA)
+        key = "video personalizzato" if kind == "VIDEO" else "immagine personalizzata"   # firmware texts (MEDIA)
         with core.Board(where) as b:
             for line in b.media():
                 if line.startswith(key):
@@ -1076,7 +1076,7 @@ class UploadTab(QWidget):
         return "?"
 
     def _ask_over(self, kind: str, action: str, then):
-        """legge la scheda, poi chiede conferma dicendo COSA verrà sostituito o cancellato"""
+        """reads the board, then asks for confirmation saying WHAT will be replaced or deleted"""
         def done(cur: str):
             empty = not cur
             what = T("u_what_video") if kind == "VIDEO" else T("u_what_image")
@@ -1144,14 +1144,14 @@ class UploadTab(QWidget):
         self._run(fn, lambda msg: (self.log.appendPlainText(f"OK: {msg}"), self.read_status()), T("u_erasing"))
 
 
-# ------------------------------------------------------------------------------------------------- finestra
+# ------------------------------------------------------------------------------------------------- window
 
 def settings() -> QSettings:
     return QSettings("IZ7PDX", "PDX Beacon Studio")
 
 
 def restart_app():
-    """riavvia il programma (cambio di lingua): l'.exe di PyInstaller o python + script"""
+    """restarts the program (language change): the PyInstaller .exe or python + script"""
     args = sys.argv[1:] if getattr(sys, "frozen", False) else [str(Path(__file__).resolve())] + sys.argv[1:]
     QProcess.startDetached(sys.executable, args)
     QApplication.quit()
@@ -1226,7 +1226,7 @@ class MainWindow(QMainWindow):
 
 
 def selftest(out_dir: str) -> int:
-    """controllo del pacchetto senza interfaccia: monoscopio standard + anteprima, esito in selftest.txt"""
+    """package check without an interface: standard test card + preview, result in selftest.txt"""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     lines = [f"{APP_NAME} {APP_VERSION}"]

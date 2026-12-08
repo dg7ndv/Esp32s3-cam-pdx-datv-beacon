@@ -1,57 +1,57 @@
-# Telecontrollo del beacon — comandi seriali
+# Beacon remote control — serial commands
 
-Firmware di riferimento: **v1.3.0-dev-T2c** (scheda B). Documento del 12/11/2026, ricavato dal codice
+Reference firmware: **v1.3.0-dev-T2c** (board B). Document of 12/11/2026, derived from the code
 (`firmware/main/main.c`, `tele_cfg.c`, `tele_cmd.c`, `beacon_cfg.c`).
 
-## Come si collega
+## How to connect
 
-- Porta **seriale USB** della scheda (UART0, porta TTL CH340), **115200 baud 8N1**. Il beacon non ha SSH né una shell.
-- Un comando per riga, maiuscole o minuscole indifferenti. Ogni comando risponde con `OK …` oppure `ERR …` e il motivo.
-- **Attenzione:** qualsiasi carattere ricevuto durante una trasmissione **ferma la TX**. I comandi si danno a beacon fermo.
-- Le stesse impostazioni si danno anche dalla dashboard web (hotspot `<QRZ>-BEACON`, `http://192.168.4.1`).
-- `SET` cambia solo la memoria: per conservare le modifiche dopo il riavvio serve **`SAVE`**, che salva insieme
-  beacon e telecontrollo.
-- Nelle tabelle `ON/OFF` significa: si scrive `ON` oppure `OFF`.
+- **USB serial** port of the board (UART0, TTL CH340 port), **115200 baud 8N1**. The beacon has no SSH and no shell.
+- One command per line, upper or lower case indifferent. Every command answers with `OK …` or `ERR …` and the reason.
+- **Warning:** any character received during a transmission **stops the TX**. Give the commands with the beacon stopped.
+- The same settings can also be given from the web dashboard (hotspot `<QRZ>-BEACON`, `http://192.168.4.1`).
+- `SET` changes only the memory: to keep the changes after a restart you need **`SAVE`**, which saves
+  beacon and remote control together.
+- In the tables `ON/OFF` means: you write `ON` or `OFF`.
 
-## Telecontrollo
+## Remote control
 
-| Comando | Valori | Note |
+| Command | Values | Notes |
 |---|---|---|
-| `TELE` | — | stato: ON/OFF, nominativi, frequenze QSY, canali, PIN, BEACON OFF |
-| `SET tele` | `ON/OFF` | di fabbrica **OFF**; acceso serve almeno un nominativo |
-| `SET tcall0` … `SET tcall9` | `<QRZ>` oppure `-` | fino a 10 nominativi autorizzati; si salva il nominativo base (IZ7PDX/P = IZ7PDX); `-` cancella |
-| `SET tqsy1` … `SET tqsy6` | `<MHz>` oppure `0` | frequenze F1–F6, 2300.000–2450.000 MHz; `0` = non impostata |
-| `SET tch0` … `SET tch20` | `<funzione>` | funzione del canale (tabella sotto) |
-| `SET tret` | `0`–`168` ore | ritorno alla frequenza base dopo un QSY; `0` = mai; predefinito 6 |
-| `SET tpin` | `<PIN>` oppure `-` | 4–8 lettere o cifre; se impostato, il PIN deve comparire nel **fornitore SDT** di chi comanda |
-| `SET toff` | `ON/OFF` | BEACON OFF (solo ascolto) acceso o spento a mano |
-| `TELESAFE` | — | la configurazione attuale del beacon diventa quella "sicura" richiamata dal canale `safe` |
-| `SAVE` | — | salva in NVS beacon e telecontrollo |
+| `TELE` | — | status: ON/OFF, callsigns, QSY frequencies, channels, PIN, BEACON OFF |
+| `SET tele` | `ON/OFF` | factory default **OFF**; when on, at least one callsign is needed |
+| `SET tcall0` … `SET tcall9` | `<QRZ>` or `-` | up to 10 authorized callsigns; the base callsign is stored (IZ7PDX/P = IZ7PDX); `-` deletes |
+| `SET tqsy1` … `SET tqsy6` | `<MHz>` or `0` | frequencies F1–F6, 2300.000–2450.000 MHz; `0` = not set |
+| `SET tch0` … `SET tch20` | `<function>` | function of the channel (table below) |
+| `SET tret` | `0`–`168` hours | return to the base frequency after a QSY; `0` = never; default 6 |
+| `SET tpin` | `<PIN>` or `-` | 4–8 letters or digits; if set, the PIN must appear in the **SDT provider** of whoever commands |
+| `SET toff` | `ON/OFF` | BEACON OFF (listening only) switched on or off by hand |
+| `TELESAFE` | — | the current beacon configuration becomes the "safe" one recalled by the `safe` channel |
+| `SAVE` | — | saves beacon and remote control in NVS |
 
-## Funzioni dei canali
+## Channel functions
 
-| Funzione (`tch`) | Nome in aria | Cosa fa |
+| Function (`tch`) | Name on air | What it does |
 |---|---|---|
-| `none` | – | canale senza funzione |
-| `help` | HELP | elenco dei comandi nella risposta, poi ascolto 30 s per il canale successivo |
-| `resume` | RESUME | esce dal BEACON OFF, il ciclo riparte subito |
-| `off` | BEACON OFF | niente ciclo, solo ascolto; risponde solo ai comandi validi |
-| `qsy` | QSY MENU | mostra F1–F6, poi ascolto 120 s per la scelta |
-| `qsy1` … `qsy6` | QSY F1 … F6 | passa alla frequenza (valido entro 120 s dal QSY MENU) |
-| `lvldn` / `lvlup` | LEVEL −3 dB / +3 dB | livello entro −40 … −5 dB |
-| `srnext` | SR NEXT | symbol rate successivo, dal ciclo seguente |
-| `status` | STATUS | pagina di stato nella risposta |
-| `monostd` | MONO STD | monoscopio standard nel ciclo |
-| `monousr` | MONO USER | video personalizzato nel ciclo (se caricato) |
-| `cam` | CAMERA | camera accesa o spenta nel ciclo |
-| `safe` | SAFE CFG | richiama la configurazione salvata con `TELESAFE` |
-| `reboot` | REBOOT | riavvio dopo la risposta |
-| `test` | TEST | pagina di prova nella risposta |
-| `wifi` | WIFI SETUP | hotspot e dashboard per 10 minuti senza TX, poi torna allo stato di prima |
+| `none` | – | channel without a function |
+| `help` | HELP | list of commands in the reply, then 30 s listening for the next channel |
+| `resume` | RESUME | leaves BEACON OFF, the cycle restarts immediately |
+| `off` | BEACON OFF | no cycle, listening only; replies only to valid commands |
+| `qsy` | QSY MENU | shows F1–F6, then 120 s listening for the choice |
+| `qsy1` … `qsy6` | QSY F1 … F6 | switches to the frequency (valid within 120 s of the QSY MENU) |
+| `lvldn` / `lvlup` | LEVEL −3 dB / +3 dB | level within −40 … −5 dB |
+| `srnext` | SR NEXT | next symbol rate, from the following cycle |
+| `status` | STATUS | status page in the reply |
+| `monostd` | MONO STD | standard test card in the cycle |
+| `monousr` | MONO USER | custom video in the cycle (if uploaded) |
+| `cam` | CAMERA | camera on or off in the cycle |
+| `safe` | SAFE CFG | recalls the configuration saved with `TELESAFE` |
+| `reboot` | REBOOT | restart after the reply |
+| `test` | TEST | test page in the reply |
+| `wifi` | WIFI SETUP | hotspot and dashboard for 10 minutes without TX, then returns to the previous state |
 
-Abbinamento di fabbrica:
+Factory assignment:
 
-| Canale | Funzione | Canale | Funzione | Canale | Funzione |
+| Channel | Function | Channel | Function | Channel | Function |
 |---|---|---|---|---|---|
 | CH00 | `help` | CH07 | `status` | CH14 | `qsy5` |
 | CH01 | `resume` | CH08 | `monostd` | CH15 | `qsy6` |
@@ -61,47 +61,47 @@ Abbinamento di fabbrica:
 | CH05 | `lvlup` | CH12 | `qsy3` | CH19 | `wifi` |
 | CH06 | `srnext` | CH13 | `qsy4` | CH20 | `test` |
 
-## Parrot (necessario per il telecontrollo)
+## Parrot (required for the remote control)
 
-Il telecontrollo funziona solo con il Parrot acceso: i toni si leggono nella registrazione della pausa.
+Remote control works only with the Parrot on: the tones are read in the recording of the pause.
 
-| Comando | Valori | Note |
+| Command | Values | Notes |
 |---|---|---|
-| `SET parrot` | `ON/OFF` | Parrot nelle pause del ciclo |
-| `SET preply` | `10`–`250` s | durata della risposta |
-| `SET pstab` | `0`–`30` s | attesa di stabilizzazione prima della registrazione |
-| `SET pause` | `0`–`3600` s | pausa del ciclo (con il Parrot almeno 30 s, altrimenti avviso) |
+| `SET parrot` | `ON/OFF` | Parrot in the pauses of the cycle |
+| `SET preply` | `10`–`250` s | duration of the reply |
+| `SET pstab` | `0`–`30` s | settling wait before the recording |
+| `SET pause` | `0`–`3600` s | pause of the cycle (with the Parrot at least 30 s, otherwise a warning) |
 
-## Prove senza RF
+## Tests without RF
 
-| Comando | Cosa fa |
+| Command | What it does |
 |---|---|
-| `PARROTPAUSE <s> dry` | ascolto della pausa senza trasmettere |
-| `PARROTPAUSE <s> QSY` | ascolto con la finestra QSY aperta (canali F1–F6 validi) |
-| `PARROTDEC [QSY]` | decodifica di nuovo l'ultima registrazione e mostra il verdetto |
-| `TELEEXEC` | applica in RAM, **senza salvare**, il comando deciso dall'ultimo `PARROTDEC` |
-| `TONETEST <ch> <dBFS> [s] [rumore dBFS]` | prova del riconoscitore con toni sintetici |
-| `TONEDEC` | cerca i toni nell'ultima registrazione |
-| `TELEWIFI <s> dry` | prova del WIFI SETUP senza riavvio finale |
-| `TELEOFF` | avvia il BEACON OFF (solo ascolto) |
+| `PARROTPAUSE <s> dry` | listening during the pause without transmitting |
+| `PARROTPAUSE <s> QSY` | listening with the QSY window open (channels F1–F6 valid) |
+| `PARROTDEC [QSY]` | decodes the last recording again and shows the verdict |
+| `TELEEXEC` | applies in RAM, **without saving**, the command decided by the last `PARROTDEC` |
+| `TONETEST <ch> <dBFS> [s] [noise dBFS]` | recognizer test with synthetic tones |
+| `TONEDEC` | looks for the tones in the last recording |
+| `TELEWIFI <s> dry` | WIFI SETUP test without the final restart |
+| `TELEOFF` | starts BEACON OFF (listening only) |
 
-## Beacon in generale
+## Beacon in general
 
-| Comando | Cosa fa |
+| Command | What it does |
 |---|---|
-| `INFO` | informazioni sulla scheda e sul firmware |
-| `CONFIG` | configurazione attuale del beacon |
-| `SET <chiave> <valore>` | cambia una voce (chiavi sotto) |
-| `SAVE` / `DEFAULTS` | salva in NVS / torna ai valori di fabbrica |
-| `BEACON` | avvia il ciclo con la configurazione attuale |
-| `WIFI ON/OFF` | hotspot di configurazione |
-| `MEDIA` | monoscopi personalizzati in flash |
+| `INFO` | information about the board and the firmware |
+| `CONFIG` | current beacon configuration |
+| `SET <chiave> <valore>` | changes an item (keys below) |
+| `SAVE` / `DEFAULTS` | saves to NVS / returns to the factory values |
+| `BEACON` | starts the cycle with the current configuration |
+| `WIFI ON/OFF` | configuration hotspot |
+| `MEDIA` | custom test cards in flash |
 
-Chiavi di `SET`: `auto freq sr fec level dci dcq mono monosrc cam cammode pipbg ovl pause wait call loc appass lo xvtr led telem camh camv parrot preply pstab`.
+`SET` keys: `auto freq sr fec level dci dcq mono monosrc cam cammode pipbg ovl pause wait call loc appass lo xvtr led telem camh camv parrot preply pstab`.
 
-## Esempio completo
+## Complete example
 
-Telecontrollo acceso, due nominativi, tre frequenze, ritorno alla base dopo 6 ore, Parrot con risposta di 30 s:
+Remote control on, two callsigns, three frequencies, return to base after 6 hours, Parrot with a 30 s reply:
 
 ```
 SET tele ON
@@ -121,12 +121,12 @@ SAVE
 TELE
 ```
 
-`TELESAFE` va dato quando la configurazione del beacon è quella buona: è quella che il canale `safe` (CH17) richiama.
+`TELESAFE` must be given when the beacon configuration is the good one: it is the one the `safe` channel (CH17) recalls.
 
-## Note
+## Notes
 
-- Un comando vale solo se il **nominativo letto dalla SDT** (nome del servizio) è tra quelli autorizzati; altrimenti
-  la risposta dice `CMD NOT AUTHORIZED`.
-- La risposta dichiara sempre in aria il comando riconosciuto; il comando si esegue **dopo** la risposta completa.
-- Il Parrot non si spegne mai da remoto.
-- Con un nome di funzione sbagliato in `SET tch…` il messaggio d'errore non elenca `wifi`, ma `SET tch19 wifi` funziona.
+- A command is valid only if the **callsign read from the SDT** (service name) is among the authorized ones; otherwise
+  the reply says `CMD NOT AUTHORIZED`.
+- The reply always declares on the air the recognized command; the command is executed **after** the complete reply.
+- The Parrot is never switched off remotely.
+- With a wrong function name in `SET tch…` the error message does not list `wifi`, but `SET tch19 wifi` works.

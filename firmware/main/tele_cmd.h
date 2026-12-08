@@ -1,9 +1,9 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Telecontrollo T2b: dal canale riconosciuto nell'audio del QSO alla risposta e all'esecuzione del comando.
- * Sequenza: decodifica del QSO (Parrot) -> tele_decide() -> riavvio -> risposta con i testi di tele_reply_texts()
- * -> a risposta completa tele_execute() -> passo seguente (ciclo, ascolto, BEACON OFF, riavvio).
- * Lo stato tra i riavvii software sta in RTC (decisione, ultimi toni, tempo dall'accensione); i cambi di configurazione
- * vengono salvati in NVS (beacon e telecontrollo) per restare anche dopo una mancanza di alimentazione. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Remote control T2b: from the channel recognized in the QSO audio to the reply and the execution of the command.
+ * Sequence: QSO decoding (Parrot) -> tele_decide() -> reboot -> reply with the texts of tele_reply_texts()
+ * -> when the reply is complete tele_execute() -> next step (cycle, listen, BEACON OFF, reboot).
+ * The state across software reboots is kept in RTC (decision, last tones, time since power-on); configuration changes
+ * are saved in NVS (beacon and remote control) so they survive a power failure. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -11,45 +11,45 @@
 #include "tele_audio.h"
 #include "tele_cfg.h"
 
-/* esito della decisione */
+/* result of the decision */
 enum {
-    TV_NONE,            /* nessun canale nei toni: QSO normale */
-    TV_TELE_OFF,        /* canale riconosciuto ma telecontrollo spento */
-    TV_UNASSIGNED,      /* canale senza funzione */
-    TV_UNAUTH,          /* nominativo non autorizzato */
-    TV_PIN,             /* PIN richiesto e assente nel fornitore SDT */
-    TV_QSY_NOT_ARMED,   /* QSY F1-F6 fuori dall'ascolto che segue il menu QSY */
-    TV_QSY_UNSET,       /* frequenza F1-F6 non impostata */
-    TV_OK               /* comando valido: si risponde e poi si esegue */
+    TV_NONE,            /* no channel in the tones: normal QSO */
+    TV_TELE_OFF,        /* channel recognized but remote control off */
+    TV_UNASSIGNED,      /* channel without a function */
+    TV_UNAUTH,          /* callsign not authorized */
+    TV_PIN,             /* PIN required and missing in the SDT provider */
+    TV_QSY_NOT_ARMED,   /* QSY F1-F6 outside the listening window that follows the QSY menu */
+    TV_QSY_UNSET,       /* frequency F1-F6 not set */
+    TV_OK               /* valid command: reply first, then execute */
 };
 
-/* passo dopo la risposta */
+/* step after the reply */
 enum { TN_CYCLE, TN_LISTEN30, TN_LISTEN_QSY, TN_OFF, TN_RESTART, TN_WIFI };
-#define TN_NAMES {"ciclo", "ascolto 30 s", "ascolto QSY", "BEACON OFF", "riavvio", "WIFI SETUP"}
+#define TN_NAMES {"cycle", "listen 30 s", "listen QSY", "BEACON OFF", "reboot", "WIFI SETUP"}
 
 #define TELE_PAGE_LINES 10
 typedef struct {
-    char cmd1[41], cmd2[41];                  /* righe del comando nella risposta normale ("" = nessuna) */
-    char page[TELE_PAGE_LINES][41];           /* monoscopio a pagina (HELP, QSY, STATUS, TEST); '!' = riga evidenziata */
-    int page_n;                               /* 0 = risposta normale con il QRK */
+    char cmd1[41], cmd2[41];                  /* command lines in the normal reply ("" = none) */
+    char page[TELE_PAGE_LINES][41];           /* paged test card (HELP, QSY, STATUS, TEST); '!' = highlighted line */
+    int page_n;                               /* 0 = normal reply with the QRK */
 } tele_texts_t;
 
-/* all'avvio: azzera lo stato RTC se non è un riavvio software o se non è valido */
+/* at boot: clears the RTC state if it is not a software reboot or if it is invalid */
 void tele_rt_boot(bool sw_reset);
-/* prima di ogni riavvio software: accumula il tempo trascorso */
+/* before every software reboot: accumulates the elapsed time */
 void tele_rt_before_reboot(void);
-uint32_t tele_now_s(void);                    /* secondi dall'accensione (sommando i riavvii software) */
+uint32_t tele_now_s(void);                    /* seconds since power-on (adding up the software reboots) */
 
-/* dopo la decodifica di un QSO: canale, nominativo, autorizzazione; qsy_window = ascolto che segue un menu QSY */
+/* after decoding a QSO: channel, callsign, authorization; qsy_window = listening window that follows a QSY menu */
 void tele_decide(const char *call, const char *provider, const tele_report_t *tr, bool qsy_window);
-int tele_verdict(void);                       /* TV_* dell'ultima decisione (TV_NONE se nessuna) */
-bool tele_pending(void);                      /* c'è una decisione da mostrare/eseguire */
+int tele_verdict(void);                       /* TV_* of the last decision (TV_NONE if none) */
+bool tele_pending(void);                      /* there is a decision to show/execute */
 void tele_clear(void);
-/* testi della risposta: calcolati su copie (nulla cambia finché non si esegue) */
+/* reply texts: computed on copies (nothing changes until it is executed) */
 void tele_reply_texts(const pdx_cfg_t *cfg, const char *service, const char *qrk, tele_texts_t *t);
-/* esegue il comando (persist = salva in NVS; false per le prove) e cancella la decisione; restituisce TN_* */
+/* executes the command (persist = save to NVS; false for tests) and clears the decision; returns TN_* */
 int tele_execute(pdx_cfg_t *cfg, bool persist);
-/* ritorno automatico alla frequenza base dopo ret_h ore senza comandi; true se la frequenza è cambiata */
+/* automatic return to the base frequency after ret_h hours without commands; true if the frequency changed */
 bool tele_check_return(pdx_cfg_t *cfg, bool persist);
-/* una riga per la seriale */
+/* one line for the serial port */
 void tele_decision_line(char *out, unsigned n);

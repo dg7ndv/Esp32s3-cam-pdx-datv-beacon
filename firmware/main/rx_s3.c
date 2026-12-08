@@ -185,14 +185,14 @@ bool pdx_rx_led_used;
 
 const char *pdx_rx_start(uint32_t lo_hz, unsigned gain)
 {
-    pdx_seq_rx_now();                              /* relè della stazione in RX prima di ascoltare */
-    pdx_led_rx();                                  /* semaforo: verde = radio in ricezione */
+    pdx_seq_rx_now();                              /* station relay to RX before listening */
+    pdx_led_rx();                                  /* traffic light: green = radio receiving */
     pdx_rx_led_used = true;
     struct esp32s3_lo_plan plan;
-    const int32_t corr = pdx_xtal_corr_hz(lo_hz);  /* correzione del quarzo (xtal_cal), come in TX */
+    const int32_t corr = pdx_xtal_corr_hz(lo_hz);  /* crystal correction (xtal_cal), as in TX */
     const char *e = tune_pll((uint32_t)((int64_t)lo_hz + corr), &plan);
     if (e) return e;
-    lo_eff = (uint32_t)((int64_t)plan.lo_hz - corr);   /* LO effettivo nella scala vera */
+    lo_eff = (uint32_t)((int64_t)plan.lo_hz - corr);   /* effective LO on the true scale */
     e = configure_rx(gain);
     if (e) return e;
     const uint8_t mode = plan.mode == ESP32S3_LO_5_6 ? ESP32S3_CKGEN_5_6_BIT : 0;
@@ -381,9 +381,9 @@ typedef struct {
     uint32_t a1, a2, a3, z1, z2, z3;
     int32_t dc;                          /* DC in the comb domain */
     uint32_t carry[16], nc, k, shift;
-    int8_t *out;                         /* I: base + 0, Q: base + 1, passo 2 */
-    uint32_t hb, ph;                     /* decimazione 32: mezza banda /2 dopo il CIC (500 ksps), fase 0/1 */
-    int32_t d[6];                        /* linea di ritardo della mezza banda, d[0] = campione precedente */
+    int8_t *out;                         /* I: base + 0, Q: base + 1, step 2 */
+    uint32_t hb, ph;                     /* decimation 32: half-band /2 after the CIC (500 ksps), phase 0/1 */
+    int32_t d[6];                        /* delay line of the half-band, d[0] = previous sample */
 } ch_t;
 
 #define EXT_I(w) ((uint32_t)(((int32_t)((w) << 22)) >> 22))
@@ -414,9 +414,9 @@ static IRAM_ATTR __attribute__((noinline)) void ch16_i(ch_t *c, const uint32_t *
 /* Q negated: conjugated, the spectrum of the engine is inverted */
 static IRAM_ATTR __attribute__((noinline)) void ch16_q(ch_t *c, const uint32_t *p, uint32_t nblk) { CH16_BODY(EXT_Q, 1) }
 
-/* decimazione 32 (Parrot, SR sotto 100 kS): dopo il CIC a 1 Msps una mezza banda a 7 coefficienti
- * (-1 0 9 16 9 0 -1)/32 e /2: 500 ksps, 4 s di cattura nello stesso buffer. Piatta entro 1 dB fino a 150 kHz,
- * immagine a 350 kHz -20 dB. Un'uscita ogni due blocchi di 16 coppie. */
+/* decimation 32 (Parrot, SR below 100 kS): after the CIC at 1 Msps a half-band with 7 coefficients
+ * (-1 0 9 16 9 0 -1)/32 and /2: 500 ksps, 4 s of capture in the same buffer. Flat within 1 dB up to 150 kHz,
+ * image at 350 kHz -20 dB. One output every two blocks of 16 pairs. */
 #define CH16_HB_BODY(EXT, NEG)                                                                           \
     uint32_t a1 = c->a1, a2 = c->a2, a3 = c->a3;                                                        \
     int8_t *o = c->out + 2u * c->k;                                                                     \
@@ -605,16 +605,16 @@ uint32_t rx_diag[12];
 const char *pdx_rx_stream(int8_t *out, uint32_t n_out, unsigned decim, unsigned order, unsigned shift,
                           pdx_rx_stream_stats_t *st)
 {
-    if (decim != 8 && decim != 16 && decim != 32) return "decimazione 8, 16 o 32";
-    if (order != 2 && order != 3) return "ordine del CIC 2 o 3";
-    if (decim == 32 && order != 3) return "decimazione 32 solo con il CIC di ordine 3";
+    if (decim != 8 && decim != 16 && decim != 32) return "decimation 8, 16 or 32";
+    if (order != 2 && order != 3) return "CIC order 2 or 3";
+    if (decim == 32 && order != 3) return "decimation 32 only with the order 3 CIC";
     if (shift > 24) return "shift 0..24";
     memset(st, 0, sizeof(*st));
     static dec_t d;
     memset(&d, 0, sizeof(d));
     d.r2 = decim / 4u; d.order = order; d.shift = shift; d.n_out = n_out; d.out = (uint16_t *)out;
     d.fast = decim >= 16 && order == 3;
-    if (d.fast) {                        /* continua del ricevitore: 300 us nel banco A prima della cattura */
+    if (d.fast) {                        /* receiver DC: 300 us in bank A before the capture */
         int32_t mi, mq;
         rx_dc(&mi, &mq);
         st->dc_i = mi; st->dc_q = mq;

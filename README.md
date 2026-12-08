@@ -1,5 +1,7 @@
 # ESP32-S3-CAM_PDX DATV Beacon
 
+> **Translated derivative (EN) by DG7NDV** of the original by IZ7PDX / Photoluis, GPL-3.0 — see [NOTICE.md](NOTICE.md). Extra tools: [`console/`](console/).
+
 *English · [Italiano](README_it.md)*
 
 A stand-alone **DVB-S2** amateur television beacon for the 13 cm band (2300–2450 MHz) — and, through an external mixer,

@@ -19,10 +19,10 @@ uint32_t pdx_rx_lo_hz(void);
  * sign; returns the number of pairs written by the engine, 0 if it wrote nothing.
  * WARNING: the spectrum is inverted (test of 02/11): the real signal is I - jQ. */
 uint32_t pdx_rx_capture(uint32_t n, const uint32_t **data);
-/* P1b: cattura continua con decimazione in tempo reale sul core 0 (interruzioni sospese).
- * Filtro CIC di ordine `order` (2 o 3) e decimazione `decim` (8 o 16: 2 o 1 Msps; 32 = CIC3 /16 e mezza banda /2,
- * 500 ksps, per i segnali sotto 100 kS), uscita int8 I/Q interlacciata già
- * coniugata (spettro dritto), valore >> shift con saturazione. out: n_out campioni complessi (2 byte ciascuno). */
+/* P1b: continuous capture with real-time decimation on core 0 (interrupts suspended).
+ * CIC filter of order `order` (2 or 3) and decimation `decim` (8 or 16: 2 or 1 Msps; 32 = CIC3 /16 and half-band /2,
+ * 500 ksps, for signals below 100 kS), int8 I/Q interleaved output already
+ * conjugated (upright spectrum), value >> shift with saturation. out: n_out complex samples (2 bytes each). */
 typedef struct {
     uint32_t pairs_in, samples_out, overruns, cycles, clipped, max_lag;
     int32_t dc_i, dc_q;           /* DC measured before the capture, 1/1024 of a count */

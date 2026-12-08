@@ -6,7 +6,7 @@
 #include "driver/temperature_sensor.h"
 
 static temperature_sensor_handle_t tsens;
-static bool hot;                       /* scala 20..100 C invece di -10..80 C */
+static bool hot;                       /* 20..100 C range instead of -10..80 C */
 
 static void install(bool hi)
 {
@@ -23,8 +23,8 @@ void pdx_temp_init(void)
     install(false);
 }
 
-/* 15/11 (DevKitC-1 a 79,8 C, al limite della scala -10..80): oltre 75 C si passa alla scala 20..100 C, sotto 25 C si
- * torna a quella bassa (traliccio d'inverno) */
+/* 15/11 (DevKitC-1 at 79.8 C, at the limit of the -10..80 range): above 75 C it switches to the 20..100 C range, below 25 C it
+ * goes back to the low one (tower in winter) */
 float pdx_temp_read(void)
 {
     float t;

@@ -1,8 +1,8 @@
-"""PDX Beacon Studio - prova del telecontrollo senza scheda (python test_tele_core.py).
+"""PDX Beacon Studio - test of the remote control without a board (python test_tele_core.py).
 
-Per alcuni canali crea WAV, cartello MP4, video MP4 con audio (rumore rosa) e monoscopi .bin (tono 1 kHz, audio della
-sorgente, immagine + file audio) e li fa leggere al riconoscitore del beacon. Controlla anche il giro del loop e che un
-monoscopio senza toni non dia falsi allarmi.
+For some channels it creates WAV, MP4 slide, MP4 video with audio (pink noise) and .bin test cards (1 kHz tone, audio of
+the source, image + audio file) and has the beacon recognizer read them. It also checks the loop wrap and that a
+test card without tones gives no false alarms.
 """
 import subprocess
 import sys
@@ -34,7 +34,7 @@ def verified(name, path, ch):
 with tempfile.TemporaryDirectory() as td:
     td = Path(td)
     ff = core.ffmpeg()
-    video = td / "noise_video.mp4"           # video con audio "pieno" anche sotto 280 Hz (rumore rosa forte)
+    video = td / "noise_video.mp4"           # video with "full" audio even below 280 Hz (strong pink noise)
     core._run([ff, "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=24",
                "-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=0.35:duration=24", "-c:v", "libx264",
                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-shortest", str(video)])
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as td:
     st.write_wav(music, 0.3 * np.sin(2 * np.pi * 220 * np.arange(10 * st.FS) / st.FS)
                  + 0.2 * np.random.default_rng(1).standard_normal(10 * st.FS).clip(-3, 3) / 3)
 
-    # frequenze per il loop: spostamento piccolo
+    # frequencies for the loop: small shift
     worst = max(abs(a - b) for ch in range(tc.N_CH) for a, b in zip(tc.loop_freqs(ch, 19.2), st.channel_tones(ch)))
     check("spostamento delle frequenze per il loop 19,2 s", worst < 0.03, f"| max {worst:.3f} Hz")
 
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as td:
         v = verified(name, o.out, o.tele_ch)
         check(f"  durata ({name})", abs(v.seconds - core.LOOP_UNIT_S * o.loops) < 0.3, f"| {v.seconds:.1f} s")
 
-    # giro del loop del .bin: il beacon ripete il file, la finestra a cavallo deve riconoscere ancora il canale
+    # .bin loop wrap: the beacon repeats the file, the window straddling it must still recognize the channel
     with tempfile.TemporaryDirectory() as t2:
         mp4 = core.bin_to_mp4(td / "b1.bin", Path(t2) / "v.mp4")
         x = tc.load_audio(mp4)
@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory() as td:
     v = tc.verify_audio(xx[len(x) - int(0.95 * st.FS):len(x) + int(0.95 * st.FS)], td / "giro", 0)
     check("bin: finestra a cavallo del giro del loop", v.ok, f"| {v.summary()}")
 
-    # niente falsi allarmi
+    # no false alarms
     o = core.BinOptions(video, td / "plain.bin", audio="source")
     core.build_bin(o, log=lambda s: None)
     v = tc.verify_file(o.out)
@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory() as td:
     v = tc.verify_file(video)
     check("video sorgente senza toni: nessun canale", v.main_channel is None, f"| {v.summary()}")
 
-    # 21 canali per il Pd4Pdx: .ts H.264 Baseline + AAC, sotto il limite del canale più stretto, anche in loop
+    # 21 channels for the Pd4Pdx: H.264 Baseline + AAC .ts, below the limit of the narrowest channel, also in a loop
     items = tc.make_pd4pdx_set(td / "pd4", "IZ7PDX", channels=[0, 10, 20])
     for it in items:
         check(f"Pd4Pdx {tc.ch_name(it.ch)}: riconosciuto, loop ok, <= {tc.PD4PDX_MAX_KBPS} kb/s", it.ok,

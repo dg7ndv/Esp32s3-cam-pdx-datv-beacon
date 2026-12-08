@@ -1,7 +1,7 @@
-"""PDX Beacon Studio (IZ7PDX, GPL-3.0) - logica dell'app, senza interfaccia grafica (provabile da sola).
+"""PDX Beacon Studio (IZ7PDX, GPL-3.0) - app logic, without a graphical interface (testable on its own).
 
-Usa gli strumenti del repository così come sono: make_es.py (monoscopio PDXES001), make_bg.py (immagine PDXIMG01),
-lo stesso protocollo di upload_media.py (seriale) e le API della dashboard (/api/status, /api/upload, /api/erase).
+Uses the repository tools as they are: make_es.py (PDXES001 test card), make_bg.py (PDXIMG01 image),
+the same protocol as upload_media.py (serial) and the dashboard APIs (/api/status, /api/upload, /api/erase).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-if getattr(sys, "frozen", False):                       # .exe di PyInstaller: strumenti e ffmpeg dentro il pacchetto
+if getattr(sys, "frozen", False):                       # PyInstaller .exe: tools and ffmpeg inside the package
     BASE = Path(getattr(sys, "_MEIPASS"))
     TOOLS = BASE / "tools"
     os.environ["PATH"] = str(BASE / "ffmpeg") + os.pathsep + os.environ.get("PATH", "")
@@ -35,11 +35,11 @@ import make_bg  # noqa: E402
 import make_es  # noqa: E402
 from make_symbols import find_ffmpeg  # noqa: E402
 
-LOOP_UNIT_S = make_es.LOOP_UNIT_S                       # 19,2 s
+LOOP_UNIT_S = make_es.LOOP_UNIT_S                       # 19.2 s
 USER_MAX = make_es.USER_MAX                             # 3 MB
 SR_CHOICES = (125000, 250000, 333000, 500000, 1000000)
 FEC_CHOICES = ("1/2", "3/5", "2/3", "3/4", "4/5", "5/6", "8/9", "9/10")
-NOWIN = 0x08000000 if os.name == "nt" else 0             # niente finestre di console per ffmpeg
+NOWIN = 0x08000000 if os.name == "nt" else 0             # no console windows for ffmpeg
 
 ProgressFn = Callable[[int, int], None]
 LogFn = Callable[[str], None]
@@ -57,7 +57,7 @@ def ffprobe() -> str:
     return find_ffmpeg("ffprobe")
 
 
-# ------------------------------------------------------------------------------------------------- sorgente
+# ------------------------------------------------------------------------------------------------- source
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".heic"}
 
@@ -68,7 +68,7 @@ class SourceInfo:
     is_image: bool
     width: int
     height: int
-    duration: float          # 0 per le immagini
+    duration: float          # 0 for images
     has_audio: bool
 
     def describe(self) -> str:
@@ -94,20 +94,20 @@ def probe(path: str | Path) -> SourceInfo:
 
 
 def _fit_filter(fit: str) -> str:
-    """'fill' = riempie il 16:9 ritagliando al centro; 'fit' = intero con bande nere"""
+    """'fill' = fills the 16:9 by cropping at the center; 'fit' = whole picture with black bars"""
     if fit == "fill":
         return "scale=640:360:force_original_aspect_ratio=increase,crop=640:360,setsar=1"
     return "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1"
 
 
 def thumbnail(path: str | Path, t: float = 0.0, fit: str = "fill") -> bytes:
-    """un fotogramma 640x360 in PNG, come apparirà nel monoscopio"""
+    """one 640x360 frame as PNG, as it will appear in the test card"""
     r = _run([ffmpeg(), "-v", "error", "-ss", f"{max(0.0, t):.3f}", "-i", str(path), "-frames:v", "1",
               "-vf", _fit_filter(fit), "-f", "image2pipe", "-c:v", "png", "-"])
     return r.stdout
 
 
-# ------------------------------------------------------------------------------------------------- stima
+# ------------------------------------------------------------------------------------------------- estimate
 
 @dataclass
 class Estimate:
@@ -119,7 +119,7 @@ class Estimate:
 
     @property
     def fits(self) -> bool:
-        """la stima è prudente: fino al 115% dei 3 MB si prova (make_es controlla la dimensione vera)"""
+        """the estimate is conservative: up to 115% of the 3 MB is tried (make_es checks the real size)"""
         return self.bytes_est <= USER_MAX * 1.15 and self.video_k >= 40
 
     @property
@@ -128,21 +128,21 @@ class Estimate:
 
 
 def estimate(sr: int, fec: str, loops: int, audio_k: int) -> Estimate:
-    """stessa formula di make_es: video dimensionato sul multiplexer del firmware (tabelle, pacchetti interi, audio)"""
+    """same formula as make_es: video sized on the firmware multiplexer (tables, whole packets, audio)"""
     ts = dvbs2.Encoder(fec, "normal", True).ts_bitrate(sr)
     video_k = make_es.video_kbps(ts, audio_k)
     loop_s = LOOP_UNIT_S * loops
-    # x265 con VBV sta di solito sotto il nominale, ma ai bitrate bassi (125 kS) lo supera fino al ~9%: +10% prudente;
-    # più 16 byte di tabella per unità e l'intestazione
+    # x265 with VBV usually stays below the nominal, but at low bitrates (125 kS) it exceeds it by up to ~9%: +10% to be safe;
+    # plus 16 table bytes per unit and the header
     units = int(loop_s * 25) + int(loop_s * 48000 / 1024)
     return Estimate(ts, video_k, audio_k, loop_s, int((video_k + audio_k) * 1000 / 8 * loop_s * 1.10) + 16 * units + 64)
 
 
-# ------------------------------------------------------------------------------------------------- monoscopio .bin
+# ------------------------------------------------------------------------------------------------- test card .bin
 
 @dataclass
 class BinOptions:
-    source: Path | None                    # None = monoscopio standard (barre)
+    source: Path | None                    # None = standard test card (bars)
     out: Path
     start: float = 0.0
     loops: int = 1
@@ -156,22 +156,22 @@ class BinOptions:
     band: bool = False
     callsign: str = ""
     label_freq: str = ""
-    tele_ch: int | None = None             # telecontrollo: canale CH00-CH20 sommato all'audio (None = nessuno)
-    tele_level: float = -24.0              # dBFS per tono
+    tele_ch: int | None = None             # remote control: channel CH00-CH20 added to the audio (None = none)
+    tele_level: float = -24.0              # dBFS per tone
 
 
 def bin_file_name(stem: str, sr: int, fec: str) -> str:
-    """nome proposto per il monoscopio: sorgente + SR minimo + FEC più robusto con cui va trasmesso,
-    es. IZ7PDX_SR_Min_333kS_FEC1-2.bin; solo caratteri adatti alla microSD, al massimo 47 caratteri"""
+    """proposed name for the test card: source + minimum SR + most robust FEC it is to be transmitted with,
+    e.g. IZ7PDX_SR_Min_333kS_FEC1-2.bin; only characters suitable for the microSD, at most 47 characters"""
     tail = f"_SR_Min_{sr // 1000}kS_FEC{fec.replace('/', '-')}.bin"
     clean = "".join(ch if ch.isascii() and (ch.isalnum() or ch in "-_") else "_" for ch in stem).strip("_") or "monoscopio"
     return clean[:47 - len(tail)] + tail
 
 
 def prepare_source(o: BinOptions, info: SourceInfo | None, workdir: Path, log: LogFn) -> tuple[list[str], list[str]]:
-    """taglio (inizio e durata del loop) e inquadratura 16:9 della sorgente in un file intermedio quasi senza perdite;
-    ritorna gli argomenti video e audio per make_es"""
-    # il nome del file intermedio diventa l'etichetta del monoscopio (make_es usa il nome del file)
+    """cut (start and loop length) and 16:9 framing of the source into a near-lossless intermediate file;
+    returns the video and audio arguments for make_es"""
+    # the intermediate file name becomes the test card label (make_es uses the file name)
     stem = "".join(ch if ch.isascii() and (ch.isalnum() or ch in "-_") else "_" for ch in (o.source.stem if o.source else "std"))[:35] or "monoscopio"
     if o.source is None or info is None:
         vargs = []
@@ -207,7 +207,7 @@ def prepare_source(o: BinOptions, info: SourceInfo | None, workdir: Path, log: L
 
 
 def build_bin(o: BinOptions, log: LogFn = print) -> Path:
-    """crea il monoscopio PDXES001 con make_es.py; ritorna il percorso del file"""
+    """creates the PDXES001 test card with make_es.py; returns the file path"""
     info = probe(o.source) if o.source else None
     with tempfile.TemporaryDirectory(prefix="pdxstudio_") as td:
         vargs, aargs = prepare_source(o, info, Path(td), log)
@@ -240,7 +240,7 @@ def build_bin(o: BinOptions, log: LogFn = print) -> Path:
     return o.out
 
 
-# ------------------------------------------------------------------------------------------------- lettura .bin
+# ------------------------------------------------------------------------------------------------- reading .bin
 
 @dataclass
 class BinInfo:
@@ -276,7 +276,7 @@ def read_bin(path: str | Path) -> BinInfo:
 
 
 def read_es_units(path: str | Path) -> list[tuple[int, int, bytes]]:
-    """unità di un monoscopio PDXES001 come le usa make_es: [(tipo 0 video / 1 audio, pts, dati)]"""
+    """units of a PDXES001 test card as make_es uses them: [(type 0 video / 1 audio, pts, data)]"""
     d = Path(path).read_bytes()
     if d[:8] != b"PDXES001":
         raise ValueError("non è un monoscopio video (PDXES001)")
@@ -289,7 +289,7 @@ def read_es_units(path: str | Path) -> list[tuple[int, int, bytes]]:
 
 
 def bin_to_mp4(path: str | Path, out: str | Path) -> Path:
-    """ricostruisce dal .bin un MP4 da guardare: è esattamente il contenuto che il beacon trasmetterà"""
+    """rebuilds a viewable MP4 from the .bin: it is exactly the content the beacon will transmit"""
     d = Path(path).read_bytes()
     if d[:8] != b"PDXES001":
         raise ValueError("anteprima solo per i monoscopi video (PDXES001)")
@@ -309,11 +309,11 @@ def bin_to_mp4(path: str | Path, out: str | Path) -> Path:
 
 
 def image_bin(path: str | Path) -> bytes:
-    """immagine qualsiasi -> PDXIMG01 (ritaglio al centro 16:9, 320x180), come la pagina web"""
+    """any image -> PDXIMG01 (16:9 center crop, 320x180), like the web page"""
     return make_bg.build(str(path), Path(path).stem)
 
 
-# ------------------------------------------------------------------------------------------------- scheda via Wi-Fi
+# ------------------------------------------------------------------------------------------------- board via Wi-Fi
 
 DEFAULT_HOST = "192.168.4.1"
 
@@ -329,7 +329,7 @@ def wifi_status(host: str = DEFAULT_HOST, timeout: float = 3.0) -> dict:
 
 
 def wifi_upload(kind: str, data: bytes, host: str = DEFAULT_HOST, progress: ProgressFn | None = None) -> str:
-    """POST /api/upload?kind=video|image come la dashboard, a blocchi per la barra di avanzamento"""
+    """POST /api/upload?kind=video|image like the dashboard, in blocks for the progress bar"""
     c = http.client.HTTPConnection(host, 80, timeout=60)
     try:
         c.putrequest("POST", f"/api/upload?kind={kind.lower()}")
@@ -362,7 +362,7 @@ def wifi_erase(kind: str, host: str = DEFAULT_HOST) -> str:
 
 
 # ------------------------------------------------------------------------------------------------- microSD via Wi-Fi
-# firmware v1.3.0-dev-NET5 e seguenti: più monoscopi .bin nella cartella /beacon della microSD della scheda
+# firmware v1.3.0-dev-NET5 and later: several .bin test cards in the /beacon folder of the board's microSD
 
 SD_MAX = 4 * 1024 * 1024
 
@@ -387,7 +387,7 @@ def wifi_sd_list(host: str = DEFAULT_HOST, timeout: float = 10.0) -> dict:
 
 
 def wifi_sd_upload(name: str, data: bytes, host: str = DEFAULT_HOST, progress: ProgressFn | None = None) -> str:
-    """POST /api/sdupload?name=<file.bin>: il file va nella cartella /beacon della microSD (stesso nome = sostituito)"""
+    """POST /api/sdupload?name=<file.bin>: the file goes into the /beacon folder of the microSD (same name = replaced)"""
     if not sd_name_ok(name):
         raise ValueError("nome del file non adatto alla microSD: .bin, al massimo 47 caratteri, senza caratteri speciali")
     if len(data) > SD_MAX:
@@ -412,7 +412,7 @@ def wifi_sd_upload(name: str, data: bytes, host: str = DEFAULT_HOST, progress: P
     return j.get("msg", "caricato")
 
 
-# ------------------------------------------------------------------------------------------------- scheda via USB
+# ------------------------------------------------------------------------------------------------- board via USB
 
 def serial_ports() -> list[tuple[str, str]]:
     from serial.tools import list_ports
@@ -420,7 +420,7 @@ def serial_ports() -> list[tuple[str, str]]:
 
 
 class Board:
-    """porta seriale del beacon (115200, senza reset all'apertura); stesso protocollo di upload_media.py"""
+    """serial port of the beacon (115200, no reset on opening); same protocol as upload_media.py"""
     BLOCK = 2048
 
     def __init__(self, port: str):

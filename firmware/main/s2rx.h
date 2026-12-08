@@ -1,6 +1,6 @@
 /* ESP32-S3_PDX Parrot - IZ7PDX - GPL-3.0
- * Ricevitore DVB-S2 (QPSK, CCM, un TS) su una cattura I/Q int8 a 1 Msps (0,5 Msps per SR sotto 100 kS): porting in C di tools/parrot/s2_rx.py.
- * C portabile (compilato anche sul PC per il confronto con il prototipo): memoria dalle funzioni dell'ambiente. */
+ * DVB-S2 receiver (QPSK, CCM, one TS) on an int8 I/Q capture at 1 Msps (0.5 Msps for SR below 100 kS): C port of tools/parrot/s2_rx.py.
+ * Portable C (also compiled on the PC for comparison with the prototype): memory from the environment's functions. */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -28,7 +28,7 @@ typedef struct {
     uint32_t ts_packets, ts_crc_ok, ts_crc_bad;
     uint32_t cst_n;                  /* symbols put into env->cst */
     char service[48], provider[48], call[16];
-    uint8_t vtype, atype;            /* stream_type del video e dell'audio (PMT) */
+    uint8_t vtype, atype;            /* stream_type of video and audio (PMT) */
     uint32_t ms_front, ms_sync, ms_frames, ms_total;
 } s2rx_report_t;
 
@@ -46,7 +46,7 @@ bool s2rx_detect(const int8_t *iq, uint32_t n, float fs, const s2rx_env_t *env, 
  * false for captures loaded from the PC (RXLOAD) */
 void s2rx_set_board_capture(bool on);
 
-/* true per i segnali stretti (SR 40..100 kS) catturati con il LO spostato di 80 kHz sopra il segnale: il rilevatore
- * ignora +-35 kHz attorno al LO (gobba della radio), cerca il segnale solo da -150 a -20 kHz e s2rx_detect accetta
- * larghezze da 32 a 90 kHz (portanti scartate) */
+/* true for narrow signals (SR 40..100 kS) captured with the LO shifted 80 kHz above the signal: the detector
+ * ignores +-35 kHz around the LO (radio hump), looks for the signal only from -150 to -20 kHz and s2rx_detect accepts
+ * widths from 32 to 90 kHz (carriers rejected) */
 void s2rx_set_narrow(bool on);

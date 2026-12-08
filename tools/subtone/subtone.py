@@ -1,16 +1,16 @@
-"""ESP32-S3-CAM_PDX DATV Beacon parte 2 (IZ7PDX, GPL-3.0) - telecontrollo con coppie di toni sub-audio.
+"""ESP32-S3-CAM_PDX DATV Beacon part 2 (IZ7PDX, GPL-3.0) - remote control with pairs of sub-audio tones.
 
-Piano dei toni (fase T0):
-- 7 toni della serie CTCSS, scelti in modo che: distino almeno 7 Hz dalle armoniche della rete (50/60 Hz); doppi, tripli,
-  somme e differenze di due toni cadano ad almeno 8 Hz da un terzo tono; due toni vicini distino almeno 14 Hz.
-- 7 toni -> 21 coppie = 21 canali, CH00 (prova) ... CH20. Ogni canale = due toni insieme, continui per tutta la TX.
+Tone plan (phase T0):
+- 7 tones of the CTCSS series, chosen so that: they are at least 7 Hz from the mains harmonics (50/60 Hz); doubles, triples,
+  sums and differences of two tones fall at least 8 Hz from a third tone; two neighbouring tones are at least 14 Hz apart.
+- 7 tones -> 21 pairs = 21 channels, CH00 (test) ... CH20. Each channel = two tones together, continuous for the whole TX.
 
-Riconoscimento (lo stesso algoritmo andrà in C sull'ESP32-S3, dopo la decodifica dell'AAC ricevuto):
-1. PCM 48 kHz -> filtro passa-basso FIR (300 Hz) calcolato solo sui campioni d'uscita -> 1 kHz;
-2. finestra di Hann sulla cattura (~1,9 s di audio nei 2 s del Parrot) e, a parte, sulle sue due metà;
-3. Goertzel sui 7 toni; rumore = mediana della potenza a +-4..9 Hz da ogni tono (lontano dagli altri toni);
-4. canale valido se: esattamente due toni con S/N >= SNR_MIN, il terzo almeno GAP_DB sotto il più debole dei due,
-   i due toni entro TWIST_DB tra loro e sopra ABS_MIN_DBFS, e gli stessi due toni con S/N >= HALF_SNR_DB in ognuna delle due metà.
+Recognition (the same algorithm will go into C on the ESP32-S3, after decoding the received AAC):
+1. PCM 48 kHz -> FIR low-pass filter (300 Hz) computed only on the output samples -> 1 kHz;
+2. Hann window on the capture (~1.9 s of audio in the 2 s of the Parrot) and, separately, on its two halves;
+3. Goertzel on the 7 tones; noise = median of the power at +-4..9 Hz from each tone (away from the other tones);
+4. valid channel if: exactly two tones with S/N >= SNR_MIN, the third at least GAP_DB below the weaker of the two,
+   the two tones within TWIST_DB of each other and above ABS_MIN_DBFS, and the same two tones with S/N >= HALF_SNR_DB in each of the two halves.
 """
 from __future__ import annotations
 
@@ -27,11 +27,11 @@ FS = 48000
 FS_LOW = 1000
 DECIM = FS // FS_LOW
 
-SNR_MIN_DB = 12.0       # S/N minimo di ciascuno dei due toni
-GAP_DB = 8.0            # il terzo tono deve stare almeno così sotto il più debole dei due
-TWIST_DB = 15.0         # differenza massima di livello tra i due toni (l'AAC a 32k può attenuarne uno sotto la voce)
-ABS_MIN_DBFS = -60.0    # livello minimo assoluto di ciascun tono (sotto c'è solo il rumore di arrotondamento del codec)
-HALF_SNR_DB = 8.0       # S/N minimo di ciascuno dei due toni in ognuna delle due metà della cattura
+SNR_MIN_DB = 12.0       # minimum S/N of each of the two tones
+GAP_DB = 8.0            # the third tone must be at least this far below the weaker of the two
+TWIST_DB = 15.0         # maximum level difference between the two tones (AAC at 32k can attenuate one under the voice)
+ABS_MIN_DBFS = -60.0    # absolute minimum level of each tone (below it there is only the codec's rounding noise)
+HALF_SNR_DB = 8.0       # minimum S/N of each of the two tones in each of the two halves of the capture
 NOISE_OFFSETS_HZ = (4, 5, 6, 7, 8, 9)
 
 
@@ -45,16 +45,16 @@ def channel_table() -> str:
     return "\n".join(rows)
 
 
-# ------------------------------------------------------------------------------------------------- generazione
+# ------------------------------------------------------------------------------------------------- generation
 
 def loopable(seconds: float) -> bool:
-    """True se in 'seconds' tutti i toni fanno un numero intero di cicli (es. 10 s): il WAV ripetuto non fa clic"""
+    """True if in 'seconds' all the tones make a whole number of cycles (e.g. 10 s): the repeated WAV does not click"""
     return all(abs(f * seconds - round(f * seconds)) < 1e-6 for f in TONES_HZ) and abs(seconds * FS - round(seconds * FS)) < 1e-6
 
 
 def make_pair(ch: int, seconds: float, level_dbfs: float = -24.0, fs: int = FS, fade_s: float | None = None) -> np.ndarray:
-    """coppia di toni del canale, ciascuno a level_dbfs (ampiezza di picco). Rampe dolci all'inizio e alla fine, tranne
-    quando la durata è "da loop" (multiplo di 10 s): allora il file si ripete senza clic e le rampe non servono"""
+    """tone pair of the channel, each at level_dbfs (peak amplitude). Soft ramps at the start and the end, except
+    when the duration is "loopable" (multiple of 10 s): then the file repeats without clicks and the ramps are not needed"""
     if fade_s is None:
         fade_s = 0.0 if loopable(seconds) else 0.05
     n = int(round(seconds * fs))
@@ -70,12 +70,12 @@ def make_pair(ch: int, seconds: float, level_dbfs: float = -24.0, fs: int = FS, 
     return x
 
 
-CLEAN_HZ = 280.0        # sotto questa frequenza il programma viene tolto quando si mixano i toni
+CLEAN_HZ = 280.0        # below this frequency the program is removed when the tones are mixed in
 
 
 def clean_program(x: np.ndarray, fs: int = FS, edge_hz: float = CLEAN_HZ) -> np.ndarray:
-    """toglie al programma la banda dei toni (passa-alto ripido: 0 sotto 240 Hz, rampa fino a edge_hz), così voce e
-    musica non coprono i toni; su altoparlanti piccoli la differenza quasi non si sente"""
+    """removes the tone band from the program (steep high-pass: 0 below 240 Hz, ramp up to edge_hz), so voice and
+    music do not mask the tones; on small loudspeakers the difference is hardly audible"""
     n = len(x)
     if n == 0:
         return x
@@ -101,14 +101,14 @@ def read_wav(path: Path) -> tuple[np.ndarray, int]:
         fs, ch, sw, n = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
         raw = w.readframes(n)
     if sw != 2:
-        raise ValueError("solo WAV a 16 bit")
+        raise ValueError("16-bit WAV only")
     x = np.frombuffer(raw, "<i2").astype(np.float64) / 32768
     if ch > 1:
         x = x.reshape(-1, ch).mean(axis=1)
     return x, fs
 
 
-# ------------------------------------------------------------------------------------------------- riconoscimento
+# ------------------------------------------------------------------------------------------------- recognition
 
 def _lowpass_taps(fs: int = FS, cutoff: float = 300.0, ntaps: int = 481) -> np.ndarray:
     m = np.arange(ntaps) - (ntaps - 1) / 2
@@ -120,9 +120,9 @@ _TAPS = _lowpass_taps()
 
 
 def to_1khz(x: np.ndarray, fs: int = FS) -> np.ndarray:
-    """passa-basso + decimazione a 1 kHz, calcolando il FIR solo nei punti d'uscita (come farà l'ESP)"""
+    """low-pass + decimation to 1 kHz, computing the FIR only at the output points (as the ESP will do)"""
     if fs != FS:
-        raise ValueError("serve audio a 48 kHz (quello dell'AAC DATV)")
+        raise ValueError("48 kHz audio is required (that of the DATV AAC)")
     n = len(_TAPS)
     starts = np.arange(0, len(x) - n + 1, DECIM)
     if len(starts) == 0:
@@ -142,7 +142,7 @@ def goertzel_power(y: np.ndarray, f: float, fs: int = FS_LOW) -> float:
 
 
 def _power(y: np.ndarray, f: float) -> float:
-    """come goertzel_power (stesso valore), ma vettoriale per il PC"""
+    """like goertzel_power (same value), but vectorized for the PC"""
     t = np.arange(len(y)) / FS_LOW
     z = np.dot(y, np.exp(-2j * np.pi * f * t))
     return float(abs(z) ** 2) / (len(y) ** 2)
@@ -158,17 +158,17 @@ class Result:
 
     def __str__(self) -> str:
         s = " ".join(f"{f:.1f}:{v:5.1f}" for f, v in zip(TONES_HZ, self.snr_db))
-        ch = f"CH{self.channel:02d}" if self.channel is not None else "nessun canale"
+        ch = f"CH{self.channel:02d}" if self.channel is not None else "no channel"
         lv = ""
         if self.channel is not None:
             a, b = CHANNELS[self.channel]
-            lv = f"  livelli {self.level_dbfs[a]:.1f}/{self.level_dbfs[b]:.1f} dBFS"
+            lv = f"  levels {self.level_dbfs[a]:.1f}/{self.level_dbfs[b]:.1f} dBFS"
         return f"{ch}  ({self.reason}){lv}  S/N dB  {s}"
 
 
 def _snr_db(y: np.ndarray, levels: list | None = None) -> list[float]:
-    """S/N di ogni tono; se levels è una lista, ci aggiunge il livello di picco di ogni tono in dBFS
-    (finestra di Hann: guadagno 0,5, quindi ampiezza A -> |Z|/N = A/4)"""
+    """S/N of each tone; if levels is a list, the peak level of each tone in dBFS is appended to it
+    (Hann window: gain 0.5, so amplitude A -> |Z|/N = A/4)"""
     yw = (y - y.mean()) * np.hanning(len(y))
     out = []
     for f in TONES_HZ:
@@ -186,18 +186,18 @@ def _decide(snr: list[float], lev: list[float]) -> tuple[int | None, str]:
     order = np.argsort(snr)[::-1]
     a, b, c = (int(i) for i in order[:3])
     if snr[b] < SNR_MIN_DB:
-        return None, "meno di due toni"
+        return None, "fewer than two tones"
     if snr[c] > snr[b] - GAP_DB:
-        return None, "più di due toni"
-    if abs(lev[a] - lev[b]) > TWIST_DB:       # T1: sui livelli, non sugli S/N (il rumore sotto i due toni può differire)
-        return None, "toni troppo diversi"
+        return None, "more than two tones"
+    if abs(lev[a] - lev[b]) > TWIST_DB:       # T1: on the levels, not on the S/N (the noise under the two tones may differ)
+        return None, "tones too different"
     return CHANNELS.index(tuple(sorted((a, b)))), "ok"
 
 
 def detect(x: np.ndarray, fs: int = FS) -> Result:
     y = to_1khz(x, fs)
     if len(y) < 800:
-        return Result(None, [0.0] * len(TONES_HZ), [-200.0] * len(TONES_HZ), reason="audio troppo corto")
+        return Result(None, [0.0] * len(TONES_HZ), [-200.0] * len(TONES_HZ), reason="audio too short")
     lev: list[float] = []
     snr = _snr_db(y, lev)
     ch, why = _decide(snr, lev)
@@ -205,12 +205,12 @@ def detect(x: np.ndarray, fs: int = FS) -> Result:
         return Result(None, snr, lev, reason=why)
     a, b = CHANNELS[ch]
     if min(lev[a], lev[b]) < ABS_MIN_DBFS:
-        return Result(None, snr, lev, reason="toni sotto il livello minimo")
-    # i due toni devono esserci in tutte e due le metà (S/N >= HALF_SNR_DB): un suono di passaggio (nota, voce) che per
-    # caso cade su due toni non dura tutta la cattura. Nelle metà non si guarda il terzo tono (risoluzione più bassa).
+        return Result(None, snr, lev, reason="tones below the minimum level")
+    # the two tones must be present in both halves (S/N >= HALF_SNR_DB): a passing sound (note, voice) that by
+    # chance falls on two tones does not last the whole capture. In the halves the third tone is not checked (lower resolution).
     h = len(y) // 2
     s1, s2 = _snr_db(y[:h]), _snr_db(y[h:])
     halves = (round(min(s1[a], s1[b]), 1), round(min(s2[a], s2[b]), 1))
     if min(halves) < HALF_SNR_DB:
-        return Result(None, snr, lev, halves, "toni non presenti per tutta la cattura")
+        return Result(None, snr, lev, halves, "tones not present for the whole capture")
     return Result(ch, snr, lev, halves, why)

@@ -1,5 +1,5 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Correzione del quarzo: vedi xtal_cal.h. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Crystal correction: see xtal_cal.h. */
 #include "xtal_cal.h"
 #include "beacon_cfg.h"
 
@@ -92,9 +92,9 @@ int32_t pdx_xtal_corr_hz(uint64_t f_hz)
 void pdx_xtal_print(void)
 {
     const float t = pdx_xtal_temp();
-    printf("XTAL %s | p0 %+.3f ppm a %.1f C | c1 %+.4f ppm/C | c2 %+.5f ppm/C^2 | chip %.1f C -> %+.3f ppm = %+d Hz "
-           "a 2375 MHz\n",
-           pdx_xtal.on ? "acceso" : "spento", (double)pdx_xtal.p0, (double)pdx_xtal.tref, (double)pdx_xtal.c1,
+    printf("XTAL %s | p0 %+.3f ppm at %.1f C | c1 %+.4f ppm/C | c2 %+.5f ppm/C^2 | chip %.1f C -> %+.3f ppm = %+d Hz "
+           "at 2375 MHz\n",
+           pdx_xtal.on ? "on" : "off", (double)pdx_xtal.p0, (double)pdx_xtal.tref, (double)pdx_xtal.c1,
            (double)pdx_xtal.c2, isnan(t) ? -99.0 : (double)t, (double)pdx_xtal_ppm(),
            (int)pdx_xtal_corr_hz(2375000000ull));
 }
@@ -125,7 +125,7 @@ const char *pdx_xtal_set(const char *key, const char *value)
         if (!parse_f(value, -0.5f, 0.5f, &x.c2)) return "xtalc2 -0.5..0.5 ppm/C^2";
     } else if (!strcasecmp(key, "xtaltref")) {
         if (!parse_f(value, -20.0f, 120.0f, &x.tref)) return "xtaltref -20..120 C";
-    } else return "chiave della correzione del quarzo sconosciuta";
+    } else return "unknown crystal correction key";
     pdx_xtal = x;
     return NULL;
 }

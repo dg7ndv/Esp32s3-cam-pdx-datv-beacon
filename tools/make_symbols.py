@@ -3,7 +3,7 @@
 Format: 64-byte header (see firmware/main/sym_player.h) + QPSK symbols, 4 per byte, first symbol in the low bits,
 bit 0 = I, bit 1 = Q (1 = +1).
 
-Uso:
+Usage:
   python make_symbols.py prbs --sr 333000 --seconds 10 -o out/prbs.bin
   python make_symbols.py dvbs2 --sr 333000 --fec 3/4 --seconds 20 --callsign IZ7PDX -o out/beacon.bin
       test card (image --image, otherwise SMPTE bars) 640x360 25 fps H.265 + 1 kHz AAC tone, TS CBR at the exact
@@ -74,8 +74,8 @@ def find_ffmpeg(name: str = "ffmpeg") -> str:
 
 
 def drawtext_font() -> str:
-    """font grassetto per il filtro drawtext di ffmpeg, già con i due punti protetti: Arial su Windows, DejaVu Sans
-    (incluso nel pacchetto Linux di PDX Beacon Studio, o quello del sistema) altrove"""
+    """bold font for the ffmpeg drawtext filter, with the colons already escaped: Arial on Windows, DejaVu Sans
+    (bundled in the Linux package of PDX Beacon Studio, or the system one) elsewhere"""
     if os.name == "nt":
         return "C\\:/Windows/Fonts/arialbd.ttf"
     cands = []
@@ -94,17 +94,17 @@ def drawtext_font() -> str:
             return out.replace(":", "\\:")
     except OSError:
         pass
-    raise SystemExit("nessun font trovato per le scritte (installare DejaVu Sans)")
+    raise SystemExit("no font found for the text (install DejaVu Sans)")
 
 
 def make_ts(a, bitrate: float, duration: float, path: str, keyint: int = 50, loop_s: float | None = None,
             video_k: int | None = None) -> None:
-    """monoscopio H.265 + tono AAC in un TS CBR a bitrate bit/s (ffmpeg).
-    loop_s: aggiunge in basso una fascia per vedere i fotogrammi persi: barra a scanner (avanti e indietro in un GOP,
-    un passo a ogni fotogramma), avanzamento del loop su una scala con una tacca al secondo, contatore e tempo."""
+    """H.265 test card + AAC tone in a CBR TS at bitrate bit/s (ffmpeg).
+    loop_s: adds a band at the bottom to see the lost frames: scanner bar (back and forth within a GOP,
+    one step per frame), loop progress on a scale with one tick per second, counter and time."""
     audio_k = getattr(a, "audio_kbps", None) or 32
-    if video_k is None:                                        # make_es passa il conto del multiplexer del firmware
-        video_k = int(bitrate * 0.80 / 1000) - audio_k        # margine per PSI, PCR e riempimento CBR
+    if video_k is None:                                        # make_es passes the count of the firmware multiplexer
+        video_k = int(bitrate * 0.80 / 1000) - audio_k        # margin for PSI, PCR and CBR stuffing
     font = drawtext_font()
     fec_txt = getattr(a, "fec_label", a.fec)
     # no_sr: test cards of the beacon (make_es.py), transmitted at any SR: no SR in the image (the receiver shows it)

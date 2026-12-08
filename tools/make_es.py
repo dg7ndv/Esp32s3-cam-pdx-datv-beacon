@@ -60,13 +60,13 @@ def parse_pes(ts: bytes, pid: int):
     return out
 
 
-# multiplexer del firmware (ts_mux.h, dal 30/11/2026): PAT+PMT ogni 0,25 s, PCR ogni 80 ms, SDT ogni 1 s (TS sotto
-# 150 kbit/s: 0,5 s e 100 ms), fino a 8 frame AAC (max 1024 byte) in un PES. Il firmware rifiuta i file oltre il 97%
-# del TS; sopra il ~95% il video arriva dopo il suo PTS e i ricevitori dal vivo si fermano fino all'immagine I seguente.
+# firmware multiplexer (ts_mux.h, since 30/11/2026): PAT+PMT every 0.25 s, PCR every 80 ms, SDT every 1 s (TS below
+# 150 kbit/s: 0.5 s and 100 ms), up to 8 AAC frames (max 1024 bytes) in one PES. The firmware rejects files above 97%
+# of the TS; above ~95% the video arrives after its PTS and live receivers stall until the next I picture.
 MUX_PSI_S, MUX_PSI_LOW_S, MUX_PCR_S, MUX_PCR_LOW_S = 0.25, 0.5, 0.08, 0.1
 MUX_AGROUP, MUX_ABUF = 8, 1024
-MUX_LOAD_TARGET = 0.90                     # occupazione a cui si mira (margine per le immagini I e la VBV di x265)
-MUX_LOAD_MAX = 0.94                        # oltre: si ricodifica con meno video
+MUX_LOAD_TARGET = 0.90                     # load aimed at (margin for the I pictures and the x265 VBV)
+MUX_LOAD_MAX = 0.94                        # above: re-encode with less video
 
 
 def _pes_packets(n: int) -> int:
@@ -79,7 +79,7 @@ def _fixed_pps(ts_bps: float) -> float:
 
 
 def mux_need_bps(units, loop_ticks: int, ts_bps: float) -> float:
-    """come pdx_mux_need_bps del firmware: bit/s di TS per i PES interi (audio raggruppato) più le tabelle"""
+    """like pdx_mux_need_bps of the firmware: TS bit/s for the whole PES (grouped audio) plus the tables"""
     pk, ga, gn = 0, 0, 0
     for k, _, d in units:
         if k == 0:
@@ -96,17 +96,17 @@ def mux_need_bps(units, loop_ticks: int, ts_bps: float) -> float:
 
 
 def video_kbps(ts_bps: float, audio_k: int, fps: int = 25) -> int:
-    """bitrate del video perché il monoscopio occupi MUX_LOAD_TARGET del TS nel multiplexer del firmware"""
-    frame_b = audio_k * 1000 / 8 * 1024 / 48000 * 1.1          # frame AAC (+10%: varia attorno al nominale)
+    """video bitrate so that the test card takes MUX_LOAD_TARGET of the TS in the firmware multiplexer"""
+    frame_b = audio_k * 1000 / 8 * 1024 / 48000 * 1.1          # AAC frame (+10%: varies around the nominal)
     g = max(1, min(MUX_AGROUP, int(MUX_ABUF // frame_b)))
     audio_pps = 48000 / 1024 / g * _pes_packets(int(g * frame_b))
-    pad_bps = fps * (14 + 92) * 8                                # intestazione PES + mezzo pacchetto di riempimento
+    pad_bps = fps * (14 + 92) * 8                                # PES header + half a stuffing packet
     avail = ts_bps * MUX_LOAD_TARGET - (_fixed_pps(ts_bps) + audio_pps) * 1504 - pad_bps
     return int(avail * 184 / 188 / 1000)
 
 
 def encode(a, bitrate: float, loop_s: float, loop_ticks: int, video_k: int):
-    """codifica con ffmpeg e ritorna (unità ordinate, PES video del TS, frame AAC)"""
+    """encode with ffmpeg and return (sorted units, video PES of the TS, AAC frames)"""
     with tempfile.TemporaryDirectory() as td:
         tsp = str(Path(td) / "m.ts")
         # audio longer than the loop: 900 consecutive frames are taken (the first arrives after the encoder delay)
@@ -120,8 +120,8 @@ def encode(a, bitrate: float, loop_s: float, loop_ticks: int, video_k: int):
     audio = parse_pes(ts, 0x101)
     base = video[0][0]
     units = [(0, pts - base, bytes(d)) for pts, d in video if 0 <= pts - base < loop_ticks]
-    # audio: un'unità per frame AAC (ADTS, 1024 campioni = 1920 tick); 900 frame consecutivi = 19,2 s esatti, ridistribuiti
-    # da 0: il tono da 1 kHz fa 19200 periodi interi nel loop, quindi la fase coincide al giro
+    # audio: one unit per AAC frame (ADTS, 1024 samples = 1920 ticks); 900 consecutive frames = exactly 19.2 s, redistributed
+    # from 0: the 1 kHz tone makes 19200 whole periods in the loop, so the phase matches at the wrap
     frames = []
     for _, d in audio:
         i = 0
@@ -141,16 +141,16 @@ def encode(a, bitrate: float, loop_s: float, loop_ticks: int, video_k: int):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sr", type=int, default=333000)
-    ap.add_argument("--rate-fec", default="1/2", help="FEC per il calcolo del bitrate (il più robusto che si userà)")
-    ap.add_argument("--callsign", default="ESP32-S3-CAM_PDX", help="prima riga del monoscopio (il monoscopio standard pubblico porta il nome del progetto; il nominativo di chi trasmette arriva dalla SDT)")
-    ap.add_argument("--label-freq", default="", help="frequenza scritta nell'immagine (predefinito: nessuna; la frequenza finale arriva dalla SDT e dai modi dal vivo)")
-    ap.add_argument("--image", help="immagine fissa (ritagliata/riquadrata a 640x360)")
-    ap.add_argument("--video", help="video (ripetuto se più corto, tagliato se più lungo)")
-    ap.add_argument("--audio", help="audio al posto del tono da 1 kHz (ripetuto se più corto; per un loop perfetto: 19,2 s)")
-    ap.add_argument("--audio-kbps", type=int, default=32, help="bitrate AAC mono (32..64; il video si riduce di conseguenza)")
-    ap.add_argument("--loops", type=int, default=1, help="durata del loop in multipli di 19,2 s (1..5)")
-    ap.add_argument("--no-text", action="store_true", help="senza le scritte QRZ / frequenza / modulazione")
-    ap.add_argument("--no-band", action="store_true", help="senza la fascia con scanner e contatore in basso")
+    ap.add_argument("--rate-fec", default="1/2", help="FEC for the bitrate computation (the most robust one that will be used)")
+    ap.add_argument("--callsign", default="ESP32-S3-CAM_PDX", help="first line of the test card (the public standard test card carries the project name; the transmitting station's callsign comes from the SDT)")
+    ap.add_argument("--label-freq", default="", help="frequency written in the picture (default: none; the final frequency comes from the SDT and the live modes)")
+    ap.add_argument("--image", help="still image (cropped/boxed to 640x360)")
+    ap.add_argument("--video", help="video (repeated if shorter, cut if longer)")
+    ap.add_argument("--audio", help="audio instead of the 1 kHz tone (repeated if shorter; for a perfect loop: 19.2 s)")
+    ap.add_argument("--audio-kbps", type=int, default=32, help="mono AAC bitrate (32..64; the video shrinks accordingly)")
+    ap.add_argument("--loops", type=int, default=1, help="loop duration in multiples of 19.2 s (1..5)")
+    ap.add_argument("--no-text", action="store_true", help="without the QRZ / frequency / modulation text")
+    ap.add_argument("--no-band", action="store_true", help="without the bottom band with scanner and counter")
     ap.add_argument("-o", "--output", default="out/mono_es.bin")
     a = ap.parse_args()
     if not 1 <= a.loops <= 5:
@@ -164,14 +164,14 @@ def main():
     for attempt in range(4):
         units, video, frames = encode(a, bitrate, LOOP_S, LOOP_TICKS, video_k)
         need = mux_need_bps(units, LOOP_TICKS, bitrate)
-        print(f"occupazione del TS nel firmware: {need / 1000:.0f} kbit/s su {bitrate / 1000:.0f} "
+        print(f"TS load in the firmware: {need / 1000:.0f} kbit/s su {bitrate / 1000:.0f} "
               f"({need / bitrate * 100:.0f}%, video {video_k} kbit/s)")
         if need <= bitrate * MUX_LOAD_MAX:
             break
         if attempt == 3 or video_k <= 20:
-            raise SystemExit(f"il monoscopio non sta nel TS ({need / bitrate * 100:.0f}%): ridurre l'audio o alzare lo SR")
+            raise SystemExit(f"the test card does not fit in the TS ({need / bitrate * 100:.0f}%): reduce the audio or raise the SR")
         video_k = max(20, int(video_k * (1 - (need - bitrate * MUX_LOAD_TARGET) / (video_k * 1000))) - 2)
-        print(f"troppo pesante: ricodifico con il video a {video_k} kbit/s")
+        print(f"too heavy: re-encoding with the video at {video_k} kbit/s")
     nv = sum(1 for u in units if u[0] == 0)
     print(f"video: {nv} pictures ({len(video)} in the TS), audio: {sum(1 for u in units if u[0] == 1)} AAC frames "
           f"(of {len(frames)} available); loop {LOOP_S} s = {LOOP_TICKS} ticks")

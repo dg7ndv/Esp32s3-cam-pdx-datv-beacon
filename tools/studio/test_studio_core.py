@@ -1,7 +1,7 @@
-"""PDX Beacon Studio - prova del nucleo senza scheda e senza interfaccia (python test_studio_core.py).
+"""PDX Beacon Studio - test of the core without a board and without an interface (python test_studio_core.py).
 
-Crea monoscopi da video (audio del video, inizio spostato, bande nere), da immagine e standard; li rilegge, ne
-ricostruisce l'anteprima MP4 e confronta la stima dei 3 MB con il file vero. Controlla anche i rifiuti dei file errati.
+Creates test cards from video (video audio, shifted start, black bars), from image and standard; reads them back,
+rebuilds the MP4 preview and compares the 3 MB estimate with the real file. It also checks the rejection of wrong files.
 """
 import sys
 import tempfile
@@ -14,7 +14,7 @@ fails = 0
 
 
 def make_inputs(td: Path) -> tuple[Path, Path]:
-    """video di prova 4:3 da 25 s con audio e immagine 1280x720, generati con ffmpeg (nessun file esterno)"""
+    """4:3 test video of 25 s with audio and a 1280x720 image, generated with ffmpeg (no external files)"""
     video, image = td / "sample_video.mp4", td / "sample_image.png"
     ff = core.ffmpeg()
     core._run([ff, "-y", "-f", "lavfi", "-i", "testsrc2=size=640x480:rate=25:duration=25",

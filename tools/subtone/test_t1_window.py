@@ -1,9 +1,9 @@
-"""T1 - quanto si può accorciare la finestra del riconoscitore (python test_t1_window.py).
+"""T1 - how much the recognizer window can be shortened (python test_t1_window.py).
 
-Sulla scheda l'audio utile è quello dei 2 s di cattura del Parrot, meno i frame persi: serve sapere se il
-riconoscitore regge con 1,0-1,5 s. Per ogni durata: riconoscimenti su toni a -24 e -36 dBFS sopra un programma
-ripulito (voce sintetica, rumore rosa forte) e falsi allarmi su programmi grezzi (senza pulizia, senza toni), dopo
-AAC 32k mono, AAC 128k stereo, MP2 192k. Rapporto in tools/out/subtone_t1/report_window.txt.
+On the board the useful audio is that of the 2 s Parrot capture, minus the lost frames: we need to know whether the
+recognizer holds with 1.0-1.5 s. For each duration: recognitions on tones at -24 and -36 dBFS over a cleaned
+program (synthetic voice, strong pink noise) and false alarms on raw programs (not cleaned, without tones), after
+AAC 32k mono, AAC 128k stereo, MP2 192k. Report in tools/out/subtone_t1/report_window.txt.
 """
 import subprocess
 import sys
@@ -32,7 +32,7 @@ def pink(n):
     return x / np.std(x)
 
 def voice(n):
-    """impulsi glottali a 100-180 Hz variabili + formanti: molta energia sotto 300 Hz"""
+    """glottal pulses varying at 100-180 Hz + formants: a lot of energy below 300 Hz"""
     f0 = 140 + 40 * np.sin(2 * np.pi * 0.7 * t[:n])
     ph = np.cumsum(f0 / FS)
     src = (np.mod(ph, 1.0) < 0.08).astype(float)
@@ -44,7 +44,7 @@ def voice(n):
 
 def music(n):
     y = np.zeros(n)
-    for k, f in enumerate((82.4, 110.0, 146.8, 196.0, 246.9, 329.6)):     # corde di chitarra: in banda dei toni
+    for k, f in enumerate((82.4, 110.0, 146.8, 196.0, 246.9, 329.6)):     # guitar strings: in the tone band
         y += np.sin(2 * np.pi * f * t[:n] + k) * (0.6 + 0.4 * np.sin(2 * np.pi * (0.3 + 0.1 * k) * t[:n]))
     return y / np.std(y)
 
@@ -73,9 +73,9 @@ lines = []
 summary = {}
 for codec in CODECS:
     for pname, p in PROGRAMS.items():
-        prog = 10 ** (-12 / 20) * p                                          # programma forte: -12 dBFS rms
+        prog = 10 ** (-12 / 20) * p                                          # strong program: -12 dBFS rms
         raw = codec_roundtrip(prog, codec)
-        for win in WINDOWS:                                                  # falsi allarmi: programma grezzo, nessun tono
+        for win in WINDOWS:                                                  # false alarms: raw program, no tone
             fa = sum(r.channel is not None for r in scan(raw, win))
             summary.setdefault(win, {"hit": 0, "tot": 0, "fa": 0, "fa_tot": 0})
             summary[win]["fa"] += fa
@@ -93,14 +93,14 @@ for codec in CODECS:
                     summary[win]["fa"] += wrong
                     if hit < len(rs) or wrong:
                         lines.append(f"{codec:9s} {pname:12s} {level} dBFS CH{ch:02d} win {win} s: {hit}/{len(rs)}"
-                                     f"{f', SBAGLIATI {wrong}' if wrong else ''}  es. {[r for r in rs if r.channel != ch][:1]}")
-        print(f"{codec} {pname} fatto", flush=True)
+                                     f"{f', WRONG {wrong}' if wrong else ''}  e.g. {[r for r in rs if r.channel != ch][:1]}")
+        print(f"{codec} {pname} done", flush=True)
 
-rep = ["T1 - riconoscimenti per durata della finestra (toni -24/-36 dBFS, programma -12 dBFS rms ripulito)", ""]
+rep = ["T1 - recognitions per window duration (tones -24/-36 dBFS, cleaned program -12 dBFS rms)", ""]
 for win, s in summary.items():
-    rep.append(f"finestra {win:.1f} s: riconosciuti {s['hit']}/{s['tot']} ({100 * s['hit'] / s['tot']:.1f}%), "
-               f"falsi o sbagliati {s['fa']} su {s['fa_tot'] + s['tot']} finestre")
-rep += ["", "casi non perfetti:"] + (lines or ["nessuno"])
+    rep.append(f"window {win:.1f} s: recognized {s['hit']}/{s['tot']} ({100 * s['hit'] / s['tot']:.1f}%), "
+               f"false or wrong {s['fa']} out of {s['fa_tot'] + s['tot']} windows")
+rep += ["", "imperfect cases:"] + (lines or ["none"])
 (OUT / "report_window.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
 print("\n".join(rep[:2 + len(WINDOWS)]))
-print(f"casi non perfetti: {len(lines)}")
+print(f"imperfect cases: {len(lines)}")

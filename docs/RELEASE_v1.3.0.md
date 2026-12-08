@@ -1,8 +1,6 @@
 # ESP32-S3-CAM_PDX DATV Beacon v1.3.0 — Full Release
 
-*Release notes — English first, italiano più sotto.*
-
-## English
+*Release notes.*
 
 **What's new**
 - **microSD playlist:** up to 8 `.bin` test cards (up to 4 MB each) in the `beacon` folder of the board's microSD
@@ -22,7 +20,7 @@
 - **New standard test card**, sized for 250 kS FEC 1/2 and up (the v1.2.0 one did not fit at 250 kS 1/2 with the new
   check).
 - **Experimental — built in, tested without RF only:** remote control with sub-audio tone pairs (21 channels,
-  authorised callsigns, PIN, QSY, safe configuration — [commands](TELECONTROLLO_COMANDI.md), Italian), 5-relay PTT
+  authorised callsigns, PIN, QSY, safe configuration — [commands](TELECONTROLLO_COMANDI.md)), 5-relay PTT
   sequencer for an external PA (GPIO 1/42/41/47/21), crystal correction with temperature, Silent Parrot, time from a
   NEO-6M GPS / NTP / the browser, synchronised 30/60/120 s slots like FT8/WSPR, automatic QSO between two beacons with
   a log. Please report how they behave on the air.
@@ -68,51 +66,3 @@ air.
 
 **Licensed radio amateurs only**, on the frequencies and at the power allowed by your licence, always with a suitable
 output filter. Unattended automatic QSOs and remote control may be restricted by your licence. 73 de IZ7PDX
-
-## Italiano
-
-**Novità**
-- **Scaletta sulla microSD:** fino a 8 monoscopi `.bin` (fino a 4 MB l'uno) nella cartella `beacon` della microSD
-  (FAT32), trasmessi a rotazione, uno per ciclo. Si caricano via Wi-Fi dalla dashboard o da
-  [PDX Beacon Studio 0.2.0](https://github.com/Photoluis/PDX-Beacon-Studio), oppure si copiano con un lettore di schede.
-  Un file che non sta nel flusso con SR/FEC impostati viene saltato (motivo sulla seriale): si provano gli altri file,
-  poi il video personalizzato della flash, poi il monoscopio standard — il ciclo non si ferma più.
-- **Video fluido su ogni ricevitore.** Multiplexer TS rifatto: PAT/PMT ogni 0,25 s, PCR ogni 80 ms, fino a 8 frame AAC
-  per PES e controllo all'avvio sul conto vero dei pacchetti (rifiuto oltre il 100 %, avviso oltre il 95 %). Prima un
-  monoscopio vicino alla capacità del flusso arrivava in ritardo e i decoder dal vivo (DecSAT, Portsdown, MiniTiouner)
-  si fermavano per circa 2 s, mentre la registrazione era fluida. Il tempo del flusso e la versione del PMT ora
-  proseguono anche attraverso i riavvii tra TX, ascolto e pause con il Wi-Fi (un ricevitore rimasto agganciato non vede più il tempo tornare
-  indietro).
-- **Wi-Fi cliente:** a TX ferma il beacon si collega alla rete di casa (indirizzo dal router, ora da NTP); se la rete
-  non risponde entro 15 s parte il solito hotspot `<QRZ>-BEACON`.
-- **Dashboard in 12 lingue** (IT EN DE ES FR PT NL PL EL JA AR e, nuovo, RU), schede BEACON · TELECONTROLLO ·
-  STAZIONE / PA · RETE / SLOT; la pagina sta nel firmware compressa con gzip (85 KB invece di 245 KB).
-- **Nuovo monoscopio standard**, dimensionato per 250 kS FEC 1/2 e oltre (quello della v1.2.0 a 250 kS 1/2 non stava
-  più nel controllo nuovo).
-- **Sperimentali — presenti, provati solo senza RF:** telecontrollo a coppie di toni sub-audio (21 canali, nominativi
-  autorizzati, PIN, QSY, configurazione sicura — [comandi](TELECONTROLLO_COMANDI.md)), sequencer PTT a 5 relè per un
-  PA esterno (GPIO 1/42/41/47/21), correzione del quarzo con la temperatura, Parrot Muto, ora da GPS NEO-6M / NTP /
-  browser, slot sincronizzati da 30/60/120 s come FT8/WSPR, QSO automatico tra due beacon con registro. Segnalateci come
-  si comportano in aria.
-- Variante per Seeed XIAO ESP32S3 Plus (senza camera, fino a 40 kS, di OK1CDJ) ora pubblicata anch'essa.
-
-**Collaudato in aria (01/12/2026):** scaletta microSD di 6 file a 500 kS QPSK 3/4 e 4/5, ricevuta con DecSAT v1.17 su
-PlutoSDR (Es/N0 fino a 31 dB, 0 errori CRC),
-Wi-Fi cliente sulla rete di casa, caricamento di 4 file sulla microSD via Wi-Fi a ~570 KB/s.
-
-**File:** come nella tabella inglese qui sopra (stessi nomi e SHA-256).
-
-**Aggiornare conservando le impostazioni** (quelle della v1.2.0 vengono lette così come sono): installazione dal
-browser senza *Erase device*, oppure `2_UPDATE_firmware_only.bat`, oppure `python -m esptool --chip esp32s3 --port COM3
--b 460800 write-flash 0x10000 ESP32-S3-CAM_PDX_DATV_Beacon_v1.3.0_app_0x10000.bin`. Chi trasmette il monoscopio
-standard a 250 kS FEC 1/2 scriva anche `testcard_std_v1.3.0_0x810000.bin` a `0x810000`.
-
-**Monoscopi personalizzati creati prima della v1.3.0:** creati per un certo SR, a quello SR occupano circa il 90 % del
-flusso e vengono accettati. Un monoscopio creato per uno SR più alto di quello di trasmissione viene rifiutato (motivo
-sulla seriale): rifarlo con PDX Beacon Studio 0.2.0 per il proprio SR e FEC minimi.
-
-**Limiti noti:** a 125 kS FEC 1/2 un video a 25 fps con audio da 32 kbit/s non entra (usare FEC 2/3 o più, o i modi dal
-vivo); potenza in dBm non ancora tarata; le funzioni sperimentali qui sopra non sono state provate in aria.
-
-**Solo radioamatori con licenza**, sulle frequenze e con la potenza consentite, sempre con un filtro in uscita. QSO
-automatici senza operatore e telecontrollo possono essere limitati dalla licenza. 73 de IZ7PDX

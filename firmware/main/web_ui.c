@@ -30,12 +30,12 @@
 #include <strings.h>
 
 #if CONFIG_PDX_BOARD_XIAO_S3
-#define NOCAM_JSON "true"            /* la pagina nasconde le voci della camera */
+#define NOCAM_JSON "true"            /* the page hides the camera items */
 #else
 #define NOCAM_JSON "false"
 #endif
 
-extern const char index_html_start[] asm("_binary_index_html_gz_start");   /* pagina compressa (gzip) */
+extern const char index_html_start[] asm("_binary_index_html_gz_start");   /* compressed page (gzip) */
 extern const char index_html_end[] asm("_binary_index_html_gz_end");
 
 static pdx_cfg_t *cfg;
@@ -43,18 +43,18 @@ static const char *fw;
 static httpd_handle_t server;
 static SemaphoreHandle_t cfg_mutex;
 static volatile bool start_request, client_seen;
-static bool radio_dirty;                     /* l'access point è stato acceso dall'avvio: la PHY non è più quella collaudata */
+static bool radio_dirty;                     /* the access point has been switched on since boot: the PHY is no longer the tested one */
 static char mode_text[48] = "configurazione";
-/* Wi-Fi cliente (30/11): rete fissa a TX ferma, con ripiego sull'access point */
-static bool sta_mode;                         /* il server gira sulla rete fissa (non sull'access point) */
+/* Wi-Fi client (30/11): fixed network with TX stopped, falling back to the access point */
+static bool sta_mode;                         /* the server runs on the fixed network (not on the access point) */
 static volatile bool sta_got_ip;
 static char sta_ip[16];
 static esp_netif_t *sta_netif;
 static bool sntp_on;
-static volatile int64_t last_access_us;       /* ultima richiesta alla pagina (pause con il Wi-Fi cliente) */
-const char *(*pdx_web_extra_status)(void);   /* da main.c: stato del Parrot Muto, slot e QSO in JSON */
-/* buffer delle risposte JSON in PSRAM (la RAM statica interna deve restare sotto 0x3FCC0000, vedi s2rx): il server ha
- * un solo task, quindi un'area sola basta per tutti i gestori */
+static volatile int64_t last_access_us;       /* last request to the page (pause with the Wi-Fi client) */
+const char *(*pdx_web_extra_status)(void);   /* from main.c: Parrot Mute state, slots and QSO as JSON */
+/* JSON response buffers in PSRAM (the internal static RAM must stay below 0x3FCC0000, see s2rx): the server has
+ * a single task, so one area is enough for all the handlers */
 static struct { char c[3400], b[6400], body[3400], errs[400], out[3900], x[1600]; } *wb;
 static int wifi_rssi(void);
 static bool sta_connect(void);
@@ -111,12 +111,12 @@ static int cfg_json(char *b, size_t n)
                     cfg->parrot_reply, cfg->parrot_stab);
 }
 
-/* configurazione del beacon con il telecontrollo dentro: {...,"tele":{...}} */
+/* beacon configuration with the remote control inside: {...,"tele":{...}} */
 static int cfg_tele_json(char *b, size_t n)
 {
     int k = cfg_json(b, n);
     if (k <= 0 || (size_t)k + 16 >= n) return k;
-    k--;                                                      /* via la graffa finale */
+    k--;                                                      /* drop the final brace */
     k += snprintf(b + k, n - k, ",\"tele\":");
     k += pdx_tele_json(b + k, (unsigned)(n - k - 2));
     if ((size_t)k + 16 < n) {
@@ -154,7 +154,7 @@ static esp_err_t h_index(httpd_req_t *r)
 
 static esp_err_t h_status(httpd_req_t *r)
 {
-    client_seen = true;          /* niente last_access_us: lo stato chiesto ogni 5 s non deve allungare la pausa */
+    client_seen = true;          /* no last_access_us: the status requested every 5 s must not extend the pause */
     pdx_led_activity();
     char *c = wb->c, *b = wb->b;
     char md[4][96];
@@ -163,11 +163,11 @@ static esp_err_t h_status(httpd_req_t *r)
     pdx_cfg_unlock();
     for (int m = 0; m < 4; m++) pdx_media_describe((pdx_media_t)m, md[m], sizeof(md[m]));
     uint32_t cam_n = 0;
-    const char *cam_why = pdx_cam_last_error(&cam_n);     /* testi fissi del firmware: niente virgolette */
+    const char *cam_why = pdx_cam_last_error(&cam_n);     /* fixed firmware texts: no quotation marks */
     char cam_js[64];
     if (cam_why) snprintf(cam_js, sizeof(cam_js), "{\"why\":\"%s\",\"n\":%u}", cam_why, (unsigned)cam_n);
     else snprintf(cam_js, sizeof(cam_js), "null");
-    /* 30/11: rete, ora/GPS, stato di Parrot Muto, slot e QSO */
+    /* 30/11: network, time/GPS, Parrot Mute state, slots and QSO */
     char *x = wb->x;
     int xk = snprintf(x, sizeof(wb->x), "{\"net\":{\"mode\":\"%s\",\"ip\":\"%s\",\"rssi\":%d},\"time\":", sta_mode ? "sta" : "ap",
                       pdx_web_ip(), sta_mode ? wifi_rssi() : 0);
@@ -186,7 +186,7 @@ static esp_err_t h_status(httpd_req_t *r)
              (unsigned)(PDX_RF_FMIN_KHZ / 1000), (unsigned)(PDX_RF_FMAX_KHZ / 1000), PDX_RF_AMP_MAX,
              isnan(pdx_temp_read()) ? -99.0 : pdx_temp_read(), pdx_parrot_json(),
              NOCAM_JSON, cam_js, x);
-    if (nb >= (int)sizeof(wb->b)) printf("WEB stato troncato (%d byte)\n", nb);
+    if (nb >= (int)sizeof(wb->b)) printf("WEB status truncated (%d bytes)\n", nb);
     return send_json(r, b);
 }
 
@@ -208,7 +208,7 @@ static void url_decode(char *s)
 static esp_err_t h_set(httpd_req_t *r)
 {
     client_seen = true;
-    char *body = wb->body;                                    /* 21 canali + 10 nominativi + 6 frequenze */
+    char *body = wb->body;                                    /* 21 channels + 10 callsigns + 6 frequencies */
     const int len = r->content_len < (int)sizeof(wb->body) - 1 ? r->content_len : (int)sizeof(wb->body) - 1;
     int got = 0;
     while (got < len) {
@@ -227,9 +227,9 @@ static esp_err_t h_set(httpd_req_t *r)
         char *key = kv, *val = eq + 1;
         url_decode(key);
         url_decode(val);
-        if (!strcmp(key, "appass") && !*val) continue;        /* campo password vuoto = invariata */
-        if (!strcmp(key, "tpin") && !*val) continue;          /* PIN vuoto = invariato ("-" lo toglie) */
-        if (!strcmp(key, "wspass") && !*val) continue;        /* password della rete fissa vuota = invariata */
+        if (!strcmp(key, "appass") && !*val) continue;        /* empty password field = unchanged */
+        if (!strcmp(key, "tpin") && !*val) continue;          /* empty PIN = unchanged ("-" removes it) */
+        if (!strcmp(key, "wspass") && !*val) continue;        /* empty fixed-network password = unchanged */
         const char *why = pdx_xtal_key(key) ? pdx_xtal_set(key, val) : pdx_seq_key(key) ? pdx_seq_set(key, val)
                         : pdx_tele_key(key) ? pdx_tele_set(key, val) : pdx_ext_key(key) ? pdx_ext_set(key, val)
                         : pdx_cfg_set(cfg, key, val);
@@ -261,11 +261,11 @@ static esp_err_t h_defaults(httpd_req_t *r)
     strcpy(pass, cfg->ap_pass);                              /* the password stays: access is not lost */
     pdx_cfg_defaults(cfg);
     strcpy(cfg->ap_pass, pass);
-    char calls[PDX_TELE_CALLS][12];                         /* anche i nominativi autorizzati restano */
+    char calls[PDX_TELE_CALLS][12];                         /* the authorized callsigns also stay */
     memcpy(calls, pdx_tele.calls, sizeof(calls));
     pdx_tele_defaults(&pdx_tele);
     memcpy(pdx_tele.calls, calls, sizeof(calls));
-    pdx_ext_t ex;                                           /* rete fissa e scaletta restano: non si perde l'accesso */
+    pdx_ext_t ex;                                           /* fixed network and ladder stay: access is not lost */
     pdx_ext_defaults(&ex);
     ex.sta_on = pdx_ext.sta_on;
     memcpy(ex.sta_ssid, pdx_ext.sta_ssid, sizeof(ex.sta_ssid));
@@ -332,17 +332,17 @@ static esp_err_t h_erase(httpd_req_t *r)
                           : "{\"ok\":true,\"msg\":\"custom file erased\"}");
 }
 
-/* POST /api/seqtest: prova dei relè SENZA RF (TX 2 s, poi RX). Il server web gira solo a TX ferma. */
+/* POST /api/seqtest: relay test WITHOUT RF (TX 2 s, then RX). The web server runs only with TX stopped. */
 static esp_err_t h_seqtest(httpd_req_t *r)
 {
-    if (!pdx_seq.on) return send_json(r, "{\"ok\":false,\"msg\":\"sequencer spento\"}");
+    if (!pdx_seq.on) return send_json(r, "{\"ok\":false,\"msg\":\"sequencer off\"}");
     pdx_seq_tx();
     vTaskDelay(pdMS_TO_TICKS(2000));
     pdx_seq_rx_now();
-    return send_json(r, "{\"ok\":true,\"msg\":\"prova dei relè eseguita\"}");
+    return send_json(r, "{\"ok\":true,\"msg\":\"relay test done\"}");
 }
 
-/* POST /api/telesafe: la configurazione applicata diventa quella "sicura" del canale SAFE (salvata subito in NVS) */
+/* POST /api/telesafe: the applied configuration becomes the "safe" one of the SAFE channel (saved immediately in NVS) */
 static esp_err_t h_telesafe(httpd_req_t *r)
 {
     client_seen = true;
@@ -350,12 +350,12 @@ static esp_err_t h_telesafe(httpd_req_t *r)
     const bool ok = pdx_tele_safe_store(cfg);
     pdx_cfg_unlock();
     if (ok) pdx_led_confirm(); else pdx_led_activity();
-    return send_json(r, ok ? "{\"ok\":true,\"msg\":\"configurazione sicura salvata\"}" : "{\"ok\":false,\"msg\":\"errore NVS\"}");
+    return send_json(r, ok ? "{\"ok\":true,\"msg\":\"safe configuration saved\"}" : "{\"ok\":false,\"msg\":\"NVS error\"}");
 }
 
-/* ------------------------------------------------------------ microSD e QSO (30/11) */
+/* ------------------------------------------------------------ microSD and QSO (30/11) */
 
-/* valore di una chiave della query, decodificato (%xx e +) */
+/* value of a query key, decoded (%xx and +) */
 static bool query_val(httpd_req_t *r, const char *key, char *out, size_t n)
 {
     char q[200];
@@ -365,21 +365,21 @@ static bool query_val(httpd_req_t *r, const char *key, char *out, size_t n)
     return true;
 }
 
-/* GET /api/sd: scheda, spazio, file di /beacon */
+/* GET /api/sd: card, space, files of /beacon */
 static esp_err_t h_sd(httpd_req_t *r)
 {
     client_seen = true;
     last_access_us = esp_timer_get_time();
     char *b = heap_caps_malloc(8192, MALLOC_CAP_SPIRAM);
-    if (!b) return send_json(r, "{\"ok\":false,\"why\":\"memoria\",\"files\":[]}");
+    if (!b) return send_json(r, "{\"ok\":false,\"why\":\"memory\",\"files\":[]}");
     pdx_sd_json(b, 8192);
     const esp_err_t e = send_json(r, b);
     heap_caps_free(b);
     return e;
 }
 
-/* POST /api/sdupload?name=<file.bin>, corpo = file .bin dello Studio: scritto in /beacon (temporaneo, verificato,
- * poi rinominato; stesso nome = sostituito) */
+/* POST /api/sdupload?name=<file.bin>, body = .bin file from the Studio: written to /beacon (temporary, verified,
+ * then renamed; same name = replaced) */
 static esp_err_t h_sdupload(httpd_req_t *r)
 {
     client_seen = true;
@@ -395,7 +395,7 @@ static esp_err_t h_sdupload(httpd_req_t *r)
     for (int left = r->content_len; ok && left > 0;) {
         const int k = httpd_req_recv(r, (char *)buf, left < 8192 ? left : 8192);
         if (k == HTTPD_SOCK_ERR_TIMEOUT) continue;
-        if (k <= 0) { e = "connessione interrotta"; ok = false; break; }
+        if (k <= 0) { e = "connection interrupted"; ok = false; break; }
         e = pdx_sd_write(buf, (uint32_t)k);
         if (e) { ok = false; break; }
         left -= k;
@@ -412,7 +412,7 @@ static esp_err_t h_sdupload(httpd_req_t *r)
         const double s = (esp_timer_get_time() - t0) / 1e6;
         snprintf(out, sizeof(out), "{\"ok\":true,\"msg\":\"microSD: %s (%s), %.0f KB/s\"}", name, d,
                  s > 0 ? r->content_len / 1024.0 / s : 0.0);
-        printf("WEB microSD caricato %s (%u byte in %.1f s)\n", name, (unsigned)r->content_len, s);
+        printf("WEB microSD loaded %s (%u bytes in %.1f s)\n", name, (unsigned)r->content_len, s);
     }
     return send_json(r, out);
 }
@@ -423,7 +423,7 @@ static esp_err_t h_sddel(httpd_req_t *r)
     char name[64];
     if (!query_val(r, "name", name, sizeof(name))) return send_json(r, "{\"ok\":false,\"msg\":\"name=<file.bin>\"}");
     const char *e = pdx_sd_delete(name);
-    return send_json(r, e ? "{\"ok\":false,\"msg\":\"cancellazione non riuscita\"}" : "{\"ok\":true,\"msg\":\"file cancellato dalla microSD\"}");
+    return send_json(r, e ? "{\"ok\":false,\"msg\":\"deletion failed\"}" : "{\"ok\":true,\"msg\":\"file deleted from the microSD\"}");
 }
 
 static esp_err_t h_qsolog(httpd_req_t *r)
@@ -436,28 +436,28 @@ static esp_err_t h_qsolog(httpd_req_t *r)
     return e;
 }
 
-/* POST /api/time?ms=<unix ms>: ora del telefono/PC, usata solo se il beacon non ne ha una migliore (GPS, NTP) */
+/* POST /api/time?ms=<unix ms>: time of the phone/PC, used only if the beacon has no better one (GPS, NTP) */
 static esp_err_t h_time(httpd_req_t *r)
 {
     char v[24];
     if (!query_val(r, "ms", v, sizeof(v))) return send_json(r, "{\"ok\":false}");
     const long long ms = atoll(v);
-    if (ms < 1767225600000LL) return send_json(r, "{\"ok\":false}");    /* prima del 2026: orologio sbagliato */
+    if (ms < 1767225600000LL) return send_json(r, "{\"ok\":false}");    /* before 2026: wrong clock */
     const int s = pdx_time_src();
     if (s == PDX_TSRC_GPS || s == PDX_TSRC_NTP || (s == PDX_TSRC_CARRY && pdx_time_age_s() >= 0 && pdx_time_age_s() < 3600))
         return send_json(r, "{\"ok\":true,\"used\":false}");
     pdx_time_set(ms * 1000, esp_timer_get_time(), PDX_TSRC_WEB);
-    printf("ORA dal browser della dashboard\n");
+    printf("TIME from the dashboard browser\n");
     return send_json(r, "{\"ok\":true,\"used\":true}");
 }
 
 static esp_err_t h_qsoclear(httpd_req_t *r)
 {
-    return send_json(r, qso_log_clear() ? "{\"ok\":true,\"msg\":\"registro dei QSO cancellato\"}"
-                                        : "{\"ok\":false,\"msg\":\"errore NVS\"}");
+    return send_json(r, qso_log_clear() ? "{\"ok\":true,\"msg\":\"QSO log cleared\"}"
+                                        : "{\"ok\":false,\"msg\":\"NVS error\"}");
 }
 
-/* ------------------------------------------------------------ Wi-Fi cliente (30/11) */
+/* ------------------------------------------------------------ Wi-Fi client (30/11) */
 
 static int wifi_rssi(void)
 {
@@ -474,7 +474,7 @@ static void on_sta_ev(void *arg, esp_event_base_t base, int32_t id, void *data)
         sta_got_ip = true;
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         sta_got_ip = false;
-        if (sta_mode || !server) esp_wifi_connect();      /* riprova (anche durante il primo collegamento) */
+        if (sta_mode || !server) esp_wifi_connect();      /* retry (also during the first connection) */
     }
 }
 
@@ -483,10 +483,10 @@ static void on_ntp(struct timeval *tv)
     pdx_time_set((int64_t)tv->tv_sec * 1000000 + tv->tv_usec, esp_timer_get_time(), PDX_TSRC_NTP);
     char t[24];
     pdx_time_fmt(t, sizeof(t));
-    printf("ORA da NTP: %s UTC\n", t);
+    printf("TIME from NTP: %s UTC\n", t);
 }
 
-/* collegamento alla rete fissa: true con l'indirizzo IP entro 15 s */
+/* connection to the fixed network: true with the IP address within 15 s */
 static bool sta_connect(void)
 {
     static bool ev;
@@ -499,12 +499,12 @@ static bool sta_connect(void)
     wifi_config_t sc = {0};
     char host[32];
     pdx_cfg_lock();
-    memcpy(sc.sta.ssid, pdx_ext.sta_ssid, strnlen(pdx_ext.sta_ssid, sizeof(sc.sta.ssid)));   /* 32 byte, senza 0 se pieno */
+    memcpy(sc.sta.ssid, pdx_ext.sta_ssid, strnlen(pdx_ext.sta_ssid, sizeof(sc.sta.ssid)));   /* 32 bytes, no 0 if full */
     memcpy(sc.sta.password, pdx_ext.sta_pass, sizeof(sc.sta.password));
     sc.sta.password[sizeof(sc.sta.password) - 1] = 0;
     snprintf(host, sizeof(host), "%.15s-beacon", cfg->callsign);
     pdx_cfg_unlock();
-    /* nome sulla rete (molti router lo mettono nel DNS: http://iz7pdx-b-beacon) */
+    /* name on the network (many routers put it in the DNS: http://iz7pdx-b-beacon) */
     for (char *p = host; *p; p++) {
         if (*p >= 'A' && *p <= 'Z') *p += 32;
         else if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9'))) *p = '-';
@@ -518,18 +518,18 @@ static bool sta_connect(void)
     esp_wifi_stop();
     if (esp_wifi_set_mode(WIFI_MODE_STA) != ESP_OK || esp_wifi_set_config(WIFI_IF_STA, &sc) != ESP_OK ||
         esp_wifi_start() != ESP_OK || esp_wifi_connect() != ESP_OK) {
-        printf("WEB ERR Wi-Fi cliente\n");
+        printf("WEB ERR Wi-Fi client\n");
         esp_wifi_stop();
         return false;
     }
-    printf("WEB collegamento alla rete \"%s\" come %s...\n", (char *)sc.sta.ssid, host);
+    printf("WEB connecting to the network \"%s\" as %s...\n", (char *)sc.sta.ssid, host);
     for (int i = 0; i < 150 && !sta_got_ip; i++) vTaskDelay(pdMS_TO_TICKS(100));
     if (!sta_got_ip) {
         esp_wifi_disconnect();
         esp_wifi_stop();
         return false;
     }
-    /* ora da NTP (pool.ntp.org): serve agli slot sincronizzati quando manca il GPS */
+    /* time from NTP (pool.ntp.org): needed by the synchronized slots when GPS is missing */
     esp_sntp_config_t nc = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     nc.sync_cb = on_ntp;
     nc.wait_for_sync = false;
@@ -558,7 +558,7 @@ bool pdx_web_start(void)
 {
     if (server) return true;
     if (!wb) wb = heap_caps_calloc(1, sizeof(*wb), MALLOC_CAP_SPIRAM);
-    if (!wb) { printf("WEB ERR memoria\n"); return false; }
+    if (!wb) { printf("WEB ERR memory\n"); return false; }
     sta_mode = false;
     pdx_cfg_lock();
     const bool want_sta = pdx_ext.sta_on && pdx_ext.sta_ssid[0];
@@ -566,7 +566,7 @@ bool pdx_web_start(void)
     if (want_sta && sta_connect()) {
         sta_mode = true;
     } else {
-    if (want_sta) printf("WEB rete fissa non raggiunta: access point di ripiego\n");
+    if (want_sta) printf("WEB fixed network not reached: fallback access point\n");
     wifi_config_t ap = {0};
     pdx_cfg_lock();
     snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "%s-BEACON", cfg->callsign);
@@ -593,7 +593,7 @@ bool pdx_web_start(void)
     hc.core_id = 1;
     hc.stack_size = 6144;
     hc.max_uri_handlers = 18;
-    hc.recv_wait_timeout = 15;                                  /* la flash si cancella a blocchi durante il caricamento */
+    hc.recv_wait_timeout = 15;                                  /* the flash is erased in blocks during the upload */
     hc.lru_purge_enable = true;
     if (httpd_start(&server, &hc) != ESP_OK) {
         printf("WEB ERR server\n");
@@ -622,8 +622,8 @@ bool pdx_web_start(void)
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(server, &uris[i]);
     client_seen = false;
     start_request = false;
-    if (sta_mode) printf("WEB rete fissa \"%s\": pagina su http://%s\n", pdx_ext.sta_ssid, sta_ip);
-    else printf("WEB access point attivo: http://192.168.4.1\n");
+    if (sta_mode) printf("WEB fixed network \"%s\": page at http://%s\n", pdx_ext.sta_ssid, sta_ip);
+    else printf("WEB access point active: http://192.168.4.1\n");
     return true;
 }
 

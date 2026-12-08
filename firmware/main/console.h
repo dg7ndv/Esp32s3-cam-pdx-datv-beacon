@@ -1,7 +1,7 @@
 /* ESP32-S3-CAM_PDX DATV Beacon - IZ7PDX - GPL-3.0
- * Porta dei comandi: UART0 (CH340, scheda ESP32-S3-CAM) oppure USB nativa (USB-Serial-JTAG, XIAO ESP32S3).
- * con_rx_pending_hw() legge solo registri: si usa durante la TX, con gli interrupt del core 0 mascherati il byte resta
- * nella FIFO hardware. Sulla USB la velocità non conta: con_set_baud() non fa nulla. */
+ * Command port: UART0 (CH340, ESP32-S3-CAM board) or native USB (USB-Serial-JTAG, XIAO ESP32S3).
+ * con_rx_pending_hw() reads registers only: it is used during TX, with the core 0 interrupts masked the byte stays
+ * in the hardware FIFO. On USB the speed does not matter: con_set_baud() does nothing. */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -21,9 +21,9 @@ static inline void con_init(void)
 {
     usb_serial_jtag_driver_config_t c = {.tx_buffer_size = 1024, .rx_buffer_size = 4096 + 64};
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&c));
-    usb_serial_jtag_vfs_use_driver();               /* printf passa dal driver: niente perdite con il PC collegato */
+    usb_serial_jtag_vfs_use_driver();               /* printf goes through the driver: no losses with the PC connected */
 }
-/* come uart_read_bytes: aspetta tutti gli n byte o il tempo (il driver USB restituisce solo quelli già arrivati) */
+/* like uart_read_bytes: waits for all n bytes or the timeout (the USB driver returns only those already arrived) */
 static inline int con_read(void *buf, uint32_t n, TickType_t t)
 {
     const TickType_t t0 = xTaskGetTickCount();

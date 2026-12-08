@@ -4,44 +4,44 @@
  * v1.1.0: symbol rate 125/250/333/500/1000 kS (1000 kS test card only), QTH locator, level slider (-40..-5 dB),
  * temperature in the log at the end of a segment.
  *
- * Comandi sulla UART0 (porta TTL, 115200; XIAO ESP32S3: USB nativa), uno per riga:
+ * Commands on UART0 (TTL port, 115200; XIAO ESP32S3: native USB), one per line:
  *   INFO
- *   (<liv> = livello in dB teorici, 0 = massimo, es. -7.6dB; oppure ampiezza 1..480)
- *   CW   <MHz> <liv> <secondi>              portante sull'LO
- *   TONE <MHz> <offset_kHz> <liv> <secondi> [fs_kHz]  tono a LO + offset (si vedono anche LO residuo e immagine);
- *        campionamento 1000/2000/4000 kHz (predefinito 2000); a fine TX i ritardi delle scritture nel DAC
- *   TONE ... <fs_kHz> <mode>   diagnosi: mode bit 0 = TX riaccesa ogni secondo, bit 1 = senza misura dei ritardi
- *   QPSK <MHz> <SR_kS> <liv> <secondi> [dcI dcQ]  simboli casuali (PRBS), RRC roll-off 0.35, correzione DC opzionale
- *   SYMINFO                                  descrive il file di simboli nella partizione "symbols"
- *   PLAY <MHz> <liv> <secondi> [dcI dcQ]     trasmette in loop i simboli della partizione (SR dal file)
- *   CAMBENCH <w> <h> <fotogrammi> <kbps> <fps>  prova camera + H.264 software sul core 1 (nessuna RF)
- *   SDINFO                                     microSD: scheda, spazio libero, monoscopi .bin di /beacon (sola lettura)
- *   SDFORMAT CONFERMO                          microSD formattata FAT32 (CANCELLA TUTTO) e cartella /beacon
- *   (30/11) EXT | TIME | SLOTINFO | QSOLOG [CLEAR] | QSOTEST <da> <MER> <fornitore...> | QSOTX | QSORESET
- *        scaletta microSD (SET sdlist a.bin|b.bin, SET monosrc SD), Wi-Fi cliente (SET wsta on, wssid, wspass),
- *        Parrot Muto (SET mute on, muten, muteh, mutetol), GPS (SET gps on, gpspin, gpsloc), slot (SET slot on,
- *        slots 30|60|120, slotpar even|odd), QSO automatico (SET qso on, qsomode answer|cq, qsoevery, qsotries)
- *   ESPLAY <MHz> <liv> <s> [fec] [<SR>k] [short] [nopilots] [cam|pip|img|live|user]  TS generato sull'ESP: monoscopio standard,
- *        camera, camera in PiP, immagine personalizzata, video personalizzato
- *   TSDUMP | CAMDUMP | PIPDUMP | IMGDUMP <pacchetti>   TS in esadecimale senza RF (tools/ts_capture.py)
- *   MEDIA | MEDIAERASE VIDEO|IMAGE | MEDIAW VIDEO|IMAGE <byte> <crc32>   monoscopi in flash (tools/upload_media.py)
- *   TELEEXEC          prova: esegue in RAM (senza salvare) il comando deciso dall'ultimo PARROTDEC [QSY]
- *   TELEOFF           BEACON OFF dal telecontrollo: solo ascolto, risposta ai soli comandi validi
- *   TELE | TELESAFE   telecontrollo (SET tele ON|OFF, tret <h>, tpin <PIN|->, tch<0..20> <funzione>, tcall<0..9> <QRZ|->,
- *                     tqsy<1..6> <MHz|0>; SAVE salva anche questi; TELESAFE = configurazione applicata come "sicura")
- *   CONFIG | SET <chiave> <valore> | SAVE | DEFAULTS   configurazione del beacon (chiavi: auto freq fec level amp dci dcq
- *        mono monosrc cam cammode pipbg ovl pause wait call loc appass lo xvtr led telem); SAVE la scrive in NVS
- *        loc = QTH locator Maidenhead (JN80 o JN80PS, - per toglierlo), in sovrimpressione accanto alla frequenza
- *        led NORMAL|MIN|OFF = LED di stato normale, al minimo o spento (alimentazione a batteria)
- *        telem ON|OFF = riga con temperatura del chip, tempo di accensione e ciclo nei modi dal vivo
- *        lo = oscillatore locale di un mixer esterno (MHz, 0 = nessuno), xvtr SUM|DIFF: la scheda trasmette sempre sulla IF
- *        (2300..2450 MHz); sovrimpressione, SDT e pagina web mostrano la frequenza finale
- *   BEACON                                   ciclo del beacon con la configurazione attuale, fino allo stop
- *   WIFI ON|OFF                              access point di configurazione "<QRZ>-BEACON", pagina http://192.168.4.1
- *        (acceso a TX ferma, spento durante ogni TX: la radio Wi-Fi fa da modulatore)
- * All'accensione, se AUTO = ON, il beacon parte da solo dopo l'attesa impostata (un tasto o BOOT la annullano).
- * Qualsiasi carattere ricevuto o il pulsante BOOT fermano la TX. Frequenze ammesse 2300..2450 MHz; i comandi di prova
- * trasmettono al massimo 300 s.
+ *   (<lev> = level in theoretical dB, 0 = maximum, e.g. -7.6dB; or amplitude 1..480)
+ *   CW   <MHz> <lev> <seconds>              carrier on the LO
+ *   TONE <MHz> <offset_kHz> <lev> <seconds> [fs_kHz]  tone at LO + offset (the residual LO and the image are visible too);
+ *        sampling 1000/2000/4000 kHz (default 2000); at the end of the TX the delays of the DAC writes
+ *   TONE ... <fs_kHz> <mode>   diagnosis: mode bit 0 = TX switched on again every second, bit 1 = without delay measurement
+ *   QPSK <MHz> <SR_kS> <lev> <seconds> [dcI dcQ]  random symbols (PRBS), RRC roll-off 0.35, optional DC correction
+ *   SYMINFO                                  describes the symbol file in the "symbols" partition
+ *   PLAY <MHz> <lev> <seconds> [dcI dcQ]     transmits the symbols of the partition in a loop (SR from the file)
+ *   CAMBENCH <w> <h> <frames> <kbps> <fps>  camera + software H.264 test on core 1 (no RF)
+ *   SDINFO                                     microSD: card, free space, test card .bin files in /beacon (read only)
+ *   SDFORMAT CONFERMO                          microSD formatted FAT32 (ERASES EVERYTHING) and /beacon folder
+ *   (30/11) EXT | TIME | SLOTINFO | QSOLOG [CLEAR] | QSOTEST <from> <MER> <provider...> | QSOTX | QSORESET
+ *        microSD playlist (SET sdlist a.bin|b.bin, SET monosrc SD), Wi-Fi client (SET wsta on, wssid, wspass),
+ *        Mute Parrot (SET mute on, muten, muteh, mutetol), GPS (SET gps on, gpspin, gpsloc), slots (SET slot on,
+ *        slots 30|60|120, slotpar even|odd), automatic QSO (SET qso on, qsomode answer|cq, qsoevery, qsotries)
+ *   ESPLAY <MHz> <lev> <s> [fec] [<SR>k] [short] [nopilots] [cam|pip|img|live|user]  TS generated on the ESP: standard test card,
+ *        camera, camera in PiP, custom image, custom video
+ *   TSDUMP | CAMDUMP | PIPDUMP | IMGDUMP <packets>   TS in hexadecimal without RF (tools/ts_capture.py)
+ *   MEDIA | MEDIAERASE VIDEO|IMAGE | MEDIAW VIDEO|IMAGE <bytes> <crc32>   test cards in flash (tools/upload_media.py)
+ *   TELEEXEC          test: executes in RAM (without saving) the command decided by the last PARROTDEC [QSY]
+ *   TELEOFF           BEACON OFF from the remote control: listening only, reply to valid commands only
+ *   TELE | TELESAFE   remote control (SET tele ON|OFF, tret <h>, tpin <PIN|->, tch<0..20> <function>, tcall<0..9> <CALL|->,
+ *                     tqsy<1..6> <MHz|0>; SAVE saves these too; TELESAFE = applied configuration stored as "safe")
+ *   CONFIG | SET <key> <value> | SAVE | DEFAULTS   beacon configuration (keys: auto freq fec level amp dci dcq
+ *        mono monosrc cam cammode pipbg ovl pause wait call loc appass lo xvtr led telem); SAVE writes it to NVS
+ *        loc = QTH locator Maidenhead (JN80 or JN80PS, - to remove it), in the overlay next to the frequency
+ *        led NORMAL|MIN|OFF = status LED normal, at minimum or off (battery power)
+ *        telem ON|OFF = line with chip temperature, power-on time and cycle in the live modes
+ *        lo = local oscillator of an external mixer (MHz, 0 = none), xvtr SUM|DIFF: the board always transmits on the IF
+ *        (2300..2450 MHz); overlay, SDT and web page show the final frequency
+ *   BEACON                                   beacon cycle with the current configuration, until stop
+ *   WIFI ON|OFF                              configuration access point "<CALL>-BEACON", page http://192.168.4.1
+ *        (on when TX is stopped, off during every TX: the Wi-Fi radio acts as the modulator)
+ * At power-on, if AUTO = ON, the beacon starts by itself after the set delay (a key or BOOT cancels it).
+ * Any received character or the BOOT button stops the TX. Allowed frequencies 2300..2450 MHz; the test commands
+ * transmit for 300 s at most.
  */
 #include <inttypes.h>
 #include <stddef.h>
@@ -121,9 +121,9 @@ typedef struct {
     char call[16], fec[6];
     float mer, d, foff_hz;
     uint32_t sr;
-    uint32_t n;                      /* QSO ricevuti dall'accensione (la memoria RTC resta con i riavvii software) */
-    float rf_dbfs;                   /* potenza media della cattura in dBFS (guadagno RX fisso, non tarata in dBm) */
-    uint8_t shortf;                  /* frame corti ricevuti: la risposta li usa anche lei */
+    uint32_t n;                      /* QSOs received since power-on (the RTC memory survives software restarts) */
+    float rf_dbfs;                   /* average power of the capture in dBFS (fixed RX gain, not calibrated in dBm) */
+    uint8_t shortf;                  /* short frames received: the reply uses them too */
     uint32_t crc;
 } parrot_state_t;
 static bool beacon_pause(const pdx_cfg_t *c, uint32_t s);
@@ -163,14 +163,14 @@ static void reboot_and_run(const char *cmd)
     rtc_pending.magic = RTC_PENDING_MAGIC;
     rtc_pending.crc = pending_crc(&rtc_pending);
     tele_rt_before_reboot();
-    pdx_time_before_reboot();                     /* l'ora degli slot attraversa il riavvio */
-    pdx_mux_before_reboot();                      /* anche il tempo del flusso: PCR sempre in avanti */
+    pdx_time_before_reboot();                     /* the slot time survives the restart */
+    pdx_mux_before_reboot();                      /* the stream time too: PCR always moves forward */
     qso_before_reboot();
-    printf("RIAVVIO per TX con la radio pulita (access point o ricezione usati): poi \"%s\"\n", cmd);
+    printf("RESTART for TX with a clean radio (access point or reception used): then \"%s\"\n", cmd);
     fflush(stdout);
     con_wait_tx(pdMS_TO_TICKS(200));
-    /* la PSRAM non inizializzata (riquadro del QSO) va scritta dalla cache prima del riavvio: senza, alla risposta il
-     * riquadro risultava non valido (RF del 06/11) */
+    /* the uninitialized PSRAM (QSO box) must be written out of the cache before the restart: without this, at the reply the
+     * box was invalid (RF of 06/11) */
     Cache_WriteBack_All();
     esp_restart();
 }
@@ -187,8 +187,8 @@ static bool take_pending(char *cmd, size_t n)
     return true;
 }
 
-/* durante la TX gli interrupt del core 0 sono mascherati e il byte resta nella FIFO hardware; fuori dalla TX il driver
- * lo sposta subito nel suo buffer: vanno guardati tutti e due */
+/* during the TX the core 0 interrupts are masked and the byte stays in the hardware FIFO; outside the TX the driver
+ * moves it at once into its buffer: both must be checked */
 static bool con_has_byte(void)
 {
     return con_buffered() > 0 || con_rx_pending_hw();
@@ -201,8 +201,8 @@ static void discard_input(void)
     con_flush_input();
 }
 
-/* stop durante la TX: solo registri (FIFO della porta seriale, pin BOOT), pochi cicli e nessun accesso alla memoria. Con gli
- * interrupt del core 0 mascherati il carattere resta nella FIFO hardware. */
+/* stop during the TX: registers only (serial port FIFO, BOOT pin), few cycles and no memory access. With the core 0
+ * interrupts masked the character stays in the hardware FIFO. */
 static IRAM_ATTR bool tx_stop_hw(void)
 {
     return con_rx_pending_hw() || !(REG_READ(GPIO_IN_REG) & BIT(BOOT_GPIO));
@@ -227,15 +227,15 @@ static void config_after_tx(void)
 static void run_beacon(void)
 {
     pdx_cfg_lock();
-    tele_check_return(&cfg, true);                 /* QSY scaduto: si torna alla frequenza base (salvata) */
+    tele_check_return(&cfg, true);                 /* QSY expired: back to the base (saved) frequency */
     const bool off = pdx_tele.off;
     pdx_cfg_unlock();
-    if (off) reboot_and_run("TELEOFF");             /* BEACON OFF dal telecontrollo: niente ciclo, solo ascolto */
+    if (off) reboot_and_run("TELEOFF");             /* BEACON OFF from the remote control: no cycle, listening only */
     pdx_cfg_lock();
     const bool slots = pdx_ext.slot_on, mute = pdx_ext.mute_on;
     pdx_cfg_unlock();
-    if (slots) reboot_and_run("SLOTRUN");           /* 30/11: slot sincronizzati (TX/RX a tempo, QSO automatico) */
-    if (mute) reboot_and_run("MUTE");               /* 30/11: Parrot Muto, solo ascolto e risposta */
+    if (slots) reboot_and_run("SLOTRUN");           /* 30/11: synchronized slots (timed TX/RX, automatic QSO) */
+    if (mute) reboot_and_run("MUTE");               /* 30/11: Mute Parrot, listening and reply only */
     if (pdx_web_radio_dirty()) reboot_and_run("BEACON");
     pdx_cfg_lock();
     const pdx_cfg_t snap = cfg;                    /* the web server must not change the values during the cycle */
@@ -287,7 +287,7 @@ static bool tx_common(const char *f_arg, int amp, uint32_t secs, uint32_t *fkhz)
     return true;
 }
 
-/* CW: una riga al secondo con la temperatura del chip, per misurare la deriva del quarzo (xtal_cal) */
+/* CW: one line per second with the chip temperature, to measure the crystal drift (xtal_cal) */
 static void cw_tick(uint32_t ms)
 {
     printf("CWT %u s %.1f C xtal %+.3f ppm corr %+d Hz\n", (unsigned)(ms / 1000u), (double)pdx_xtal_temp(),
@@ -348,7 +348,7 @@ static void media_upload(int argc, char **argv)
         uint32_t got = 0;
         while (got < want) {
             const int k = con_read(blk + got, want - got, pdMS_TO_TICKS(5000));
-            if (k <= 0) { e = "tempo scaduto in ricezione"; break; }
+            if (k <= 0) { e = "receive timeout"; break; }
             got += (uint32_t)k;
         }
         if (e) break;
@@ -372,12 +372,12 @@ static void media_upload(int argc, char **argv)
 
 /* ------------------------------------------------------------ Parrot: listening, QSO, cycle pauses */
 
-static uint8_t *parrot_ts, *parrot_ok;          /* pacchetti TS ricostruiti e loro CRC */
-static int16_t *parrot_cst;                     /* simboli per la costellazione del riquadro */
-static uint32_t parrot_np;                      /* pacchetti TS validi in parrot_ts (ultima decodifica) */
-static tele_report_t tele_last;                 /* telecontrollo: esito dei toni dell'ultima decodifica */
-static bool tele_qsy_window;                    /* ascolto che segue il menu QSY: valgono i canali F1-F6 */
-static char rx_provider[48];                    /* fornitore SDT dell'ultimo QSO ricevuto (messaggi del QSO automatico) */
+static uint8_t *parrot_ts, *parrot_ok;          /* rebuilt TS packets and their CRC */
+static int16_t *parrot_cst;                     /* symbols for the constellation of the box */
+static uint32_t parrot_np;                      /* valid TS packets in parrot_ts (last decoding) */
+static tele_report_t tele_last;                 /* remote control: result of the tones of the last decoding */
+static bool tele_qsy_window;                    /* listening that follows the QSY menu: channels F1-F6 apply */
+static char rx_provider[48];                    /* SDT provider of the last QSO received (automatic QSO messages) */
 static float rx_mer;
 #define PARROT_CST_MAX 3000u
 
@@ -406,7 +406,7 @@ static float capture_dbfs(const int8_t *iq, uint32_t n)
     return p > 0 ? (float)(10.0 * log10(p / (2.0 * 127.0 * 127.0))) : -99.0f;
 }
 
-/* telecontrollo T1: toni sub-audio nell'audio del TS appena decodificato (solo riconoscimento, nessuna azione) */
+/* remote control T1: sub-audio tones in the audio of the TS just decoded (recognition only, no action) */
 static void tele_analyse(uint32_t np)
 {
     parrot_np = np < RXDEC_TS_MAX ? np : RXDEC_TS_MAX;
@@ -464,14 +464,14 @@ const char *pdx_parrot_json(void)
     return s;
 }
 
-/* ascolto sulla frequenza del beacon per listen_s secondi: occhiate di 60 ms allo spettro; con un segnale, attesa
- * stab_s, cattura di 2 s e decodifica. 1 = QSO letto (in "parrot"), 0 = nessun QSO, -1 = fermato o errore.
- * Dopo l'ascolto la radio non è più nello stato del modulatore: la TX seguente richiede un riavvio.
- * Occhiate alterne: larga (LO sulla frequenza, SR da 100 kS in su, come prima) e stretta (LO 80 kHz sopra, SR 40..66 kS
- * di ESP32-ATV: la gobba della radio attorno al LO coprirebbe il segnale); un segnale stretto si cattura con il LO
- * spostato per 4 s a 500 ksps. */
-#define PARROT_DET_DB 10.0f   /* soglia del rilevatore (06/11: 8 dB dava falsi allarmi a 8,4 dB; segnali veri 20-27 dB) */
-#define PARROT_NARROW_OFS 80000u  /* LO sopra un segnale stretto (come ESP32-ATV, CHANGELOG 0.18) */
+/* listening on the beacon frequency for listen_s seconds: 60 ms peeks at the spectrum; with a signal, wait
+ * stab_s, 2 s capture and decoding. 1 = QSO read (in "parrot"), 0 = no QSO, -1 = stopped or error.
+ * After listening the radio is no longer in the modulator state: the next TX requires a restart.
+ * Alternating peeks: wide (LO on the frequency, SR from 100 kS up, as before) and narrow (LO 80 kHz above, SR 40..66 kS
+ * of ESP32-ATV: the hump of the radio around the LO would cover the signal); a narrow signal is captured with the LO
+ * shifted for 4 s at 500 ksps. */
+#define PARROT_DET_DB 10.0f   /* detector threshold (06/11: 8 dB gave false alarms at 8.4 dB; real signals 20-27 dB) */
+#define PARROT_NARROW_OFS 80000u  /* LO above a narrow signal (as in ESP32-ATV, CHANGELOG 0.18) */
 static void parrot_on_call(const char *call)
 {
     printf("PARROT callsign %s acquired: fast green LED until the reply\n", call);
@@ -488,9 +488,9 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
     const uint32_t lo = cfg.freq_khz * 1000u;
     const char *e = pdx_rx_start(lo, PDX_RX_GAIN_DEF);
     if (e) { printf("ERR RX %s\n", e); return -1; }
-    const uint32_t lo_eff = pdx_rx_lo_hz();                  /* riferimento dello scostamento di frequenza del QSO */
+    const uint32_t lo_eff = pdx_rx_lo_hz();                  /* reference of the frequency offset of the QSO */
     s2rx_set_board_capture(true);
-    printf("PARROT ascolto su %.3f MHz per %u s (un tasto o BOOT per fermare)\n", cfg.freq_khz / 1000.0, listen_s);
+    printf("PARROT listening on %.3f MHz for %u s (a key or BOOT to stop)\n", cfg.freq_khz / 1000.0, listen_s);
     fflush(stdout);
     con_wait_tx(pdMS_TO_TICKS(100));
     con_flush_input();
@@ -500,9 +500,9 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
     int64_t t_diag = esp_timer_get_time() + 5000000;
     const int64_t t_warm = esp_timer_get_time() + 1500000;
     pdx_rx_stream_stats_t st;
-    /* livello digitale (13/11, ESP32-ATV a pochi metri): con lo shift fisso a 8 un segnale forte satura l'uscita int8
-     * (87 % dei valori), lo spettro si appiattisce e il rilevatore vede 9 dB invece di 21. Il guadagno RF non cambia
-     * nulla (l'ADC non satura): si alza lo shift finché la saturazione sparisce, si riabbassa con segnali deboli */
+    /* digital level (13/11, ESP32-ATV a few metres away): with the shift fixed at 8 a strong signal saturates the int8 output
+     * (87 % of the values), the spectrum flattens and the detector sees 9 dB instead of 21. The RF gain changes
+     * nothing (the ADC does not saturate): the shift is raised until the saturation disappears, lowered with weak signals */
     unsigned shift = 8;
     while (esp_timer_get_time() < t_end) {
         if (stop_requested()) { printf("PARROT listening stopped\n"); return -1; }
@@ -513,21 +513,21 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
             best_pk = 0;
             t_diag = esp_timer_get_time() + 5000000;
         }
-        /* radio risintonizzata a ogni occhiata: nelle pause la catena RX perde la configurazione (RF del 04/11) */
-        const bool nar = looks & 1u;                         /* occhiata stretta: LO spostato, gobba ignorata */
+        /* radio retuned at every peek: in the pauses the RX chain loses its configuration (RF of 04/11) */
+        const bool nar = looks & 1u;                         /* narrow peek: LO shifted, hump ignored */
         const uint32_t lo_look = nar ? lo + PARROT_NARROW_OFS : lo;
         s2rx_set_narrow(nar);
         if (pdx_rx_start(lo_look, PDX_RX_GAIN_DEF) ||
             pdx_rx_stream((int8_t *)rx_buf, 60000u, 16, 3, shift, &st)) { fails++; vTaskDelay(pdMS_TO_TICKS(100)); continue; }
         looks++;
-        if (st.clipped > st.samples_out / 25u && shift < 14) {    /* oltre il 2 % dei valori I/Q saturati */
+        if (st.clipped > st.samples_out / 25u && shift < 14) {    /* more than 2 % of the I/Q values saturated */
             shift += 2;
-            printf("PARROT segnale forte (rms %.0f, saturati %u): shift %u\n", (double)st.rms, (unsigned)st.clipped, shift);
+            printf("PARROT strong signal (rms %.0f, saturated %u): shift %u\n", (double)st.rms, (unsigned)st.clipped, shift);
             fflush(stdout);
             continue;
         }
         if (shift > 8 && st.rms < 12.0f) shift--;
-        /* riscaldamento (06/11): nel primo secondo dopo l'accensione della RX lo spettro ha gobbe finte (8-11 dB) */
+        /* warm-up (06/11): in the first second after the RX is switched on the spectrum has fake humps (8-11 dB) */
         if (esp_timer_get_time() < t_warm) { vTaskDelay(pdMS_TO_TICKS(50)); continue; }
         float fc = 0, w = 0, pk = 0;
         if (!s2rx_detect((const int8_t *)rx_buf, st.samples_out, 1e6f, &env, PARROT_DET_DB, &fc, &w, &pk)) {
@@ -549,26 +549,26 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
                 continue;
             }
         }
-        printf("PARROT segnale%s dopo %u occhiate: %+.1f kHz, largo %.0f kHz, %.1f dB sul rumore; attesa %u s\n",
-               nar ? " stretto (LO +80 kHz)" : "", (unsigned)looks, (double)fc / 1000.0, (double)w / 1000.0, (double)pk,
+        printf("PARROT signal%s after %u peeks: %+.1f kHz, width %.0f kHz, %.1f dB above the noise; wait %u s\n",
+               nar ? " narrow (LO +80 kHz)" : "", (unsigned)looks, (double)fc / 1000.0, (double)w / 1000.0, (double)pk,
                stab_s);
         fflush(stdout);
         vTaskDelay(pdMS_TO_TICKS(stab_s * 1000u));
-        /* stretto: 4 s a 500 ksps (frame normale da 0,83 s a 40 kS); largo: 2 s a 1 Msps come prima */
+        /* narrow: 4 s at 500 ksps (normal frame of 0.83 s at 40 kS); wide: 2 s at 1 Msps as before */
         if (pdx_rx_start(lo_look, PDX_RX_GAIN_DEF) ||
             pdx_rx_stream((int8_t *)rx_buf, 2000000u, nar ? 32 : 16, 3, shift, &st)) continue;
         rx_len = 2u * st.samples_out; rx_fs = nar ? 500000u : 1000000u; rx_lo = pdx_rx_lo_hz(); rx_board = true;
         s2rx_set_board_capture(true);
-        pdx_led_idle();                                      /* decodifica: radio non in ascolto */
-        printf("PARROT cattura di %u s: %u campioni a %u ksps, motore oltre il lettore %u volte; decodifica...\n",
+        pdx_led_idle();                                      /* decoding: radio not listening */
+        printf("PARROT capture of %u s: %u samples at %u ksps, engine beyond the reader %u times; decoding...\n",
                nar ? 4u : 2u, (unsigned)st.samples_out, (unsigned)(rx_fs / 1000u), (unsigned)st.overruns);
         fflush(stdout);
         s2rx_run((const int8_t *)rx_buf, st.samples_out, (float)rx_fs, 0, &env, &rep, parrot_ts, RXDEC_TS_MAX, parrot_ok);
-        rep.freq_hz += (float)(int32_t)(rx_lo - lo_eff);    /* scostamento dalla frequenza del beacon, non dal LO spostato */
+        rep.freq_hz += (float)(int32_t)(rx_lo - lo_eff);    /* offset from the beacon frequency, not from the shifted LO */
         if (rep.call[0]) {
-            /* dBFS dell'uscita a shift 8 (scala di prima): ogni passo di shift vale 6 dB */
+            /* dBFS of the output at shift 8 (scale as before): each shift step is worth 6 dB */
             parrot_store(&rep, capture_dbfs((const int8_t *)rx_buf, st.samples_out) + 6.02f * (float)(shift - 8u));
-            pdx_led_qso();                  /* verde veloce fino alla risposta (già acceso da on_call a metà decodifica) */
+            pdx_led_qso();                  /* fast green until the reply (already on from on_call in mid-decoding) */
             return 1;
         }
         printf("PARROT no callsign read: retrying while there is time\n");
@@ -580,17 +580,17 @@ static int parrot_listen_run(unsigned listen_s, unsigned stab_s)
 static int parrot_listen(unsigned listen_s, unsigned stab_s)
 {
     const int r = parrot_listen_run(listen_s, stab_s);
-    s2rx_set_narrow(false);                                  /* RXDEC e RXSTREAM restano come prima */
+    s2rx_set_narrow(false);                                  /* RXDEC and RXSTREAM stay as before */
     return r;
 }
 
-/* pausa del ciclo del beacon: con il Parrot acceso si ascolta per tutta la pausa; poi si riavvia (radio pulita) per
- * rispondere ("PARROTREPLY <s> BEACON", il ciclo riprende dopo la risposta) o per riprendere il ciclo ("BEACON").
- * Restituisce false se la pausa è stata fermata. */
+/* pause of the beacon cycle: with the Parrot on it listens for the whole pause; then it restarts (clean radio) to
+ * reply ("PARROTREPLY <s> BEACON", the cycle resumes after the reply) or to resume the cycle ("BEACON").
+ * Returns false if the pause was stopped. */
 static bool beacon_pause(const pdx_cfg_t *c, uint32_t s)
 {
     if (!c->parrot_on && pdx_ext.sta_on && pdx_ext.sta_ssid[0] && s >= 20) {
-        /* 30/11: Wi-Fi cliente nelle pause (dopo il riavvio, radio pulita); poi il ciclo riprende con un altro riavvio */
+        /* 30/11: Wi-Fi client in the pauses (after the restart, clean radio); then the cycle resumes with another restart */
         char cmd[40];
         snprintf(cmd, sizeof(cmd), "NETPAUSE %u", (unsigned)s);
         reboot_and_run(cmd);
@@ -610,22 +610,22 @@ static bool beacon_pause(const pdx_cfg_t *c, uint32_t s)
     return false;
 }
 
-/* PARROTPAUSE <s> [QSY], dopo il riavvio: ascolto per s secondi, poi risposta o ripresa del ciclo (altro riavvio).
- * QSY = ascolto che segue il menu QSY del telecontrollo (valgono i canali F1-F6) */
+/* PARROTPAUSE <s> [QSY], after the restart: listening for s seconds, then reply or cycle resume (another restart).
+ * QSY = listening that follows the QSY menu of the remote control (channels F1-F6 apply) */
 static void parrot_pause_run(uint32_t s, bool qsy)
 {
     pdx_web_stop();
     tele_qsy_window = qsy;
     tele_clear();
-    printf("BEACON pausa %u s: ascolto Parrot%s\n", (unsigned)s, qsy ? " (finestra QSY F1-F6)" : "");
+    printf("BEACON pause %u s: Parrot listening%s\n", (unsigned)s, qsy ? " (QSY window F1-F6)" : "");
     const int r = parrot_listen(s, cfg.parrot_stab);
-    if (r > 0 && pdx_tele.off && tele_verdict() != TV_OK) {   /* beacon spento: si risponde solo ai comandi validi */
-        printf("TELE beacon OFF: QSO senza comando valido, nessuna risposta\n");
+    if (r > 0 && pdx_tele.off && tele_verdict() != TV_OK) {   /* beacon off: reply only to valid commands */
+        printf("TELE beacon OFF: QSO without a valid command, no reply\n");
         tele_clear();
         reboot_and_run("TELEOFF");
     }
-    if (r <= 0) pdx_led_idle();                              /* con un QSO il verde veloce resta fino al riavvio */
-    if (r < 0) {                                             /* fermato con BOOT o dalla seriale */
+    if (r <= 0) pdx_led_idle();                              /* with a QSO the fast green stays until the restart */
+    if (r < 0) {                                             /* stopped with BOOT or from the serial port */
         while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));
         discard_input();
         printf("BEACON stopped in the pause: configuration mode\n");
@@ -637,13 +637,13 @@ static void parrot_pause_run(uint32_t s, bool qsy)
     reboot_and_run(cmd);
 }
 
-/* BEACON OFF dal telecontrollo: ascolto continuo, risposta solo ai comandi validi dei nominativi autorizzati */
+/* BEACON OFF from the remote control: continuous listening, reply only to valid commands of authorized callsigns */
 static void tele_off_run(void)
 {
     pdx_web_stop();
-    pdx_web_set_mode("BEACON OFF: solo ascolto");
+    pdx_web_set_mode("BEACON OFF: listening only");
     tele_qsy_window = false;
-    printf("TELE BEACON OFF: niente ciclo, solo ascolto (un tasto o BOOT per fermare)\n");
+    printf("TELE BEACON OFF: no cycle, listening only (a key or BOOT to stop)\n");
     for (;;) {
         pdx_cfg_lock();
         tele_check_return(&cfg, true);
@@ -654,7 +654,7 @@ static void tele_off_run(void)
             pdx_led_idle();
             while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));
             discard_input();
-            printf("TELE ascolto fermato: modo configurazione (il beacon resta OFF finché non lo si riaccende)\n");
+            printf("TELE listening stopped: configuration mode (the beacon stays OFF until it is switched on again)\n");
             reboot_and_run("CONFIGMODE");
         }
         if (r > 0 && tele_verdict() == TV_OK) {
@@ -662,58 +662,58 @@ static void tele_off_run(void)
             snprintf(cmd, sizeof(cmd), "PARROTREPLY %u TELE", (unsigned)cfg.parrot_reply);
             reboot_and_run(cmd);
         }
-        if (r > 0) printf("TELE beacon OFF: QSO senza comando valido, nessuna risposta\n");
+        if (r > 0) printf("TELE beacon OFF: QSO without a valid command, no reply\n");
         pdx_led_idle();
     }
 }
 
-/* WIFI SETUP dal telecontrollo (dopo il riavvio, radio pulita): access point e dashboard per s secondi, niente TX.
- * Il tempo riparte finché un telefono è collegato. Allo scadere si torna allo stato di prima: ciclo, oppure solo
- * ascolto se il beacon è in BEACON OFF (quanto salvato dalla dashboard vale; AVVIA BEACON parte subito).
- * Un tasto sulla seriale o BOOT: resta in configurazione. */
+/* WIFI SETUP from the remote control (after the restart, clean radio): access point and dashboard for s seconds, no TX.
+ * The time restarts while a phone is connected. On expiry it returns to the previous state: cycle, or listening
+ * only if the beacon is in BEACON OFF (what the dashboard saved applies; START BEACON starts at once).
+ * A key on the serial port or BOOT: stays in configuration. */
 static void tele_wifi_run(uint32_t s, bool dry)
 {
     pdx_led_idle();
-    pdx_web_set_mode("WIFI SETUP dal telecontrollo");
+    pdx_web_set_mode("WIFI SETUP from the remote control");
     pdx_web_start();
-    printf("TELE WIFI SETUP: access point per %u s, poi il beacon torna allo stato di prima (un tasto o BOOT: "
-           "resta in configurazione)\n", (unsigned)s);
+    printf("TELE WIFI SETUP: access point for %u s, then the beacon returns to its previous state (a key or BOOT: "
+           "stays in configuration)\n", (unsigned)s);
     int64_t end = esp_timer_get_time() + (int64_t)s * 1000000;
     int64_t next_note = 0;
     for (;;) {
         const int64_t now = esp_timer_get_time();
         const int ncli = pdx_web_clients();
-        if (ncli > 0 && end - now < 120000000) end = now + 120000000;   /* con un telefono collegato: almeno 2 min */
+        if (ncli > 0 && end - now < 120000000) end = now + 120000000;   /* with a phone connected: at least 2 min */
         if (now >= end) break;
         if (now >= next_note) {
-            printf("TELE WIFI SETUP: %u s rimasti, telefoni collegati %d\n", (unsigned)((end - now) / 1000000), ncli);
+            printf("TELE WIFI SETUP: %u s left, phones connected %d\n", (unsigned)((end - now) / 1000000), ncli);
             next_note = now + 30000000;
         }
-        if (pdx_web_take_start_request()) run_beacon();                 /* AVVIA BEACON dalla pagina */
+        if (pdx_web_take_start_request()) run_beacon();                 /* START BEACON from the page */
         if (stop_requested()) {
             while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));
             discard_input();
-            printf("TELE WIFI SETUP fermato: modo configurazione\n");
-            pdx_web_set_mode("configurazione");
+            printf("TELE WIFI SETUP stopped: configuration mode\n");
+            pdx_web_set_mode("configuration");
             return;
         }
         vTaskDelay(pdMS_TO_TICKS(100));
     }
-    pdx_tele_load();                                   /* stato salvato (BEACON OFF tolto dalla dashboard e salvato) */
-    printf("TELE WIFI SETUP finito: %s\n", pdx_tele.off ? "BEACON OFF, solo ascolto" : "il ciclo riprende");
-    if (dry) {                                         /* prova: nessun riavvio, nessuna TX */
-        printf("TELEWIFI dry: ora riavvierebbe in %s\n", pdx_tele.off ? "TELEOFF" : "BEACON");
-        pdx_web_set_mode("configurazione");
+    pdx_tele_load();                                   /* saved state (BEACON OFF removed from the dashboard and saved) */
+    printf("TELE WIFI SETUP finished: %s\n", pdx_tele.off ? "BEACON OFF, listening only" : "the cycle resumes");
+    if (dry) {                                         /* test: no restart, no TX */
+        printf("TELEWIFI dry: it would now restart in %s\n", pdx_tele.off ? "TELEOFF" : "BEACON");
+        pdx_web_set_mode("configuration");
         return;
     }
     reboot_and_run(pdx_tele.off ? "TELEOFF" : "BEACON");
 }
 
-/* passo dopo la risposta a un comando (TN_*) */
+/* step after the reply to a command (TN_*) */
 static void tele_next(int nx)
 {
     static const char *const NAMES[] = TN_NAMES;
-    printf("TELE passo seguente: %s\n", NAMES[nx >= 0 && nx <= TN_WIFI ? nx : 0]);
+    printf("TELE next step: %s\n", NAMES[nx >= 0 && nx <= TN_WIFI ? nx : 0]);
     fflush(stdout);
     char c[40];
     switch (nx) {
@@ -736,14 +736,14 @@ static void handle(char *line)
     if (pdx_rx_led_used) { pdx_rx_led_used = false; pdx_led_idle(); }
 }
 
-/* ------------------------------------------------------------ 30/11: Parrot Muto, pausa in rete, slot, QSO automatico */
+/* ------------------------------------------------------------ 30/11: Mute Parrot, network pause, slots, automatic QSO */
 
-/* locatore dal GPS (in RAM, non salvato): vale per la sovrimpressione, la SDT e il QSO automatico */
+/* locator from the GPS (in RAM, not saved): applies to the overlay, the SDT and the automatic QSO */
 static void gps_apply_loc(void)
 {
     if (!pdx_ext.gps_on || !pdx_ext.gps_loc) return;
     pdx_gps_t g;
-    for (int i = 0; i < 30; i++) {                           /* al riavvio la prima RMC arriva entro un secondo */
+    for (int i = 0; i < 30; i++) {                           /* after the restart the first RMC arrives within a second */
         pdx_gps_get(&g);
         if (g.seen) break;
         vTaskDelay(pdMS_TO_TICKS(100));
@@ -751,35 +751,35 @@ static void gps_apply_loc(void)
     if (!g.fix || !g.loc[0]) return;
     pdx_cfg_lock();
     if (strcmp(cfg.locator, g.loc)) {
-        printf("GPS locatore %s (era \"%s\")\n", g.loc, cfg.locator);
+        printf("GPS locator %s (was \"%s\")\n", g.loc, cfg.locator);
         snprintf(cfg.locator, sizeof(cfg.locator), "%s", g.loc);
     }
     pdx_cfg_unlock();
 }
 
-/* Parrot Muto: nominativi a cui si è già risposto (non si risponde di nuovo per mute_hold_min: due Parrot Muti non
- * si rimbalzano all'infinito). Tempo dal contatore RTC, che i riavvii software non azzerano */
+/* Mute Parrot: callsigns already replied to (no new reply for mute_hold_min: two Mute Parrots do not
+ * bounce replies to each other forever). Time from the RTC counter, which software restarts do not reset */
 #define HOLD_N 8
 #define HOLD_MAGIC 0x484F4C44u
 RTC_NOINIT_ATTR static struct { uint32_t magic; char call[HOLD_N][12]; uint32_t t_s[HOLD_N]; uint32_t next; } hold;
 
 static uint32_t rtc_s(void) { return (uint32_t)(esp_clk_rtc_time() / 1000000ull); }
 
-/* il QSO appena ricevuto (in "parrot") va bene per il Parrot Muto? Se sì lo segna nell'elenco */
+/* is the QSO just received (in "parrot") fine for the Mute Parrot? If so it marks it in the list */
 static bool mute_accept(void)
 {
     if (hold.magic != HOLD_MAGIC) { memset(&hold, 0, sizeof(hold)); hold.magic = HOLD_MAGIC; }
     const uint32_t sr = pdx_cfg_sr(&cfg), tol = sr / 100u * pdx_ext.mute_sr_tol;
     const uint32_t d = parrot.sr > sr ? parrot.sr - sr : sr - parrot.sr;
     if (d > tol) {
-        printf("MUTE %s ignorato: SR %u kS diverso dal mio %u kS (tolleranza %u%%)\n", parrot.call,
+        printf("MUTE %s ignored: SR %u kS differs from mine %u kS (tolerance %u%%)\n", parrot.call,
                (unsigned)((parrot.sr + 500u) / 1000u), (unsigned)(sr / 1000u), pdx_ext.mute_sr_tol);
         return false;
     }
-    /* stessa frequenza: scostamento entro metà del symbol rate (almeno 30 kHz, per i quarzi lontani) */
+    /* same frequency: offset within half the symbol rate (at least 30 kHz, for crystals that are far off) */
     const float win = sr / 2u > 30000u ? (float)(sr / 2u) : 30000.0f;
     if (fabsf(parrot.foff_hz) > win) {
-        printf("MUTE %s ignorato: %+.1f kHz fuori dalla mia frequenza\n", parrot.call, (double)parrot.foff_hz / 1000.0);
+        printf("MUTE %s ignored: %+.1f kHz away from my frequency\n", parrot.call, (double)parrot.foff_hz / 1000.0);
         return false;
     }
     char base[16], b2[16];
@@ -789,7 +789,7 @@ static bool mute_accept(void)
         hold.call[i][11] = 0;
         pdx_tele_base_call(hold.call[i], b2, sizeof(b2));
         if (b2[0] && !strcmp(b2, base) && now - hold.t_s[i] < pdx_ext.mute_hold_min * 60u) {
-            printf("MUTE %s ignorato: gia' risposto %u s fa (attesa %u min)\n", parrot.call, (unsigned)(now - hold.t_s[i]),
+            printf("MUTE %s ignored: already replied %u s ago (hold %u min)\n", parrot.call, (unsigned)(now - hold.t_s[i]),
                    pdx_ext.mute_hold_min);
             return false;
         }
@@ -800,15 +800,15 @@ static bool mute_accept(void)
     return true;
 }
 
-/* MUTE: niente ciclo, ascolto continuo; risposta con N QRK a chi trasmette sulla mia frequenza con il mio SR.
- * I comandi validi del telecontrollo ricevono sempre la loro risposta. */
+/* MUTE: no cycle, continuous listening; reply with N QRK to whoever transmits on my frequency with my SR.
+ * Valid remote control commands always get their reply. */
 static void mute_run(void)
 {
     pdx_web_stop();
-    pdx_web_set_mode("Parrot Muto: ascolto");
+    pdx_web_set_mode("Mute Parrot: listening");
     tele_qsy_window = false;
     gps_apply_loc();
-    printf("MUTE Parrot Muto: ascolto continuo su %.3f MHz, risposta %u x %u s a SR %u kS (un tasto o BOOT per fermare)\n",
+    printf("MUTE Mute Parrot: continuous listening on %.3f MHz, reply %u x %u s at SR %u kS (a key or BOOT to stop)\n",
            cfg.freq_khz / 1000.0, pdx_ext.mute_n, cfg.parrot_reply, (unsigned)(pdx_cfg_sr(&cfg) / 1000u));
     for (;;) {
         pdx_cfg_lock();
@@ -820,7 +820,7 @@ static void mute_run(void)
             pdx_led_idle();
             while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));
             discard_input();
-            printf("MUTE ascolto fermato: modo configurazione\n");
+            printf("MUTE listening stopped: configuration mode\n");
             reboot_and_run("CONFIGMODE");
         }
         if (r > 0) {
@@ -839,28 +839,28 @@ static void mute_run(void)
     }
 }
 
-/* NETPAUSE <s>: pausa del ciclo con la dashboard sulla rete fissa (dopo il riavvio). Una pagina aperta allunga la
- * pausa di 2 minuti dall'ultima richiesta; AVVIA BEACON riparte subito; un tasto o BOOT: resta in configurazione */
+/* NETPAUSE <s>: cycle pause with the dashboard on the wired network (after the restart). An open page extends the
+ * pause to 2 minutes after the last request; START BEACON resumes at once; a key or BOOT: stays in configuration */
 static void net_pause_run(uint32_t s)
 {
     pdx_led_idle();
-    pdx_web_set_mode("pausa del ciclo: rete");
+    pdx_web_set_mode("cycle pause: network");
     const bool up = pdx_web_start();
-    printf("BEACON pausa %u s con la dashboard su http://%s\n", (unsigned)s, up ? pdx_web_ip() : "-");
+    printf("BEACON pause %u s with the dashboard on http://%s\n", (unsigned)s, up ? pdx_web_ip() : "-");
     int64_t end = esp_timer_get_time() + (int64_t)s * 1000000;
-    const int64_t end_max = end + 600000000;                 /* al massimo 10 minuti in più */
+    const int64_t end_max = end + 600000000;                 /* at most 10 minutes more */
     for (;;) {
         const int64_t now = esp_timer_get_time(), la = pdx_web_last_access_us();
-        /* qualcuno sta usando la pagina (apertura, salvataggi, microSD; NON lo stato chiesto ogni 5 s dalla pagina
-         * aperta, che teneva il beacon in pausa per sempre, 30/11/2026) */
+        /* someone is using the page (opening, saves, microSD; NOT the status requested every 5 s by the open
+         * page, which kept the beacon paused forever, 30/11/2026) */
         if (la && la + 120000000 > end) end = la + 120000000 < end_max ? la + 120000000 : end_max;
         if (now >= end) break;
         if (pdx_web_take_start_request()) run_beacon();
         if (stop_requested()) {
             while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));
             discard_input();
-            printf("BEACON pausa fermata: modo configurazione\n");
-            pdx_web_set_mode("configurazione");
+            printf("BEACON pause stopped: configuration mode\n");
+            pdx_web_set_mode("configuration");
             return;
         }
         vTaskDelay(pdMS_TO_TICKS(100));
@@ -868,15 +868,15 @@ static void net_pause_run(uint32_t s)
     reboot_and_run("BEACON");
 }
 
-/* ---- slot sincronizzati */
+/* ---- synchronized slots */
 
 #define SLOT_MAGIC 0x534C4F54u                               /* "SLOT" */
 RTC_NOINIT_ATTR static struct {
     uint32_t magic;
-    int64_t rx_done_k;                                       /* ultimo slot già ascoltato (dopo il riavvio non si riascolta) */
-    uint32_t reply;                                          /* risposta QRK (Parrot, Muto o telecontrollo) da dare */
-    uint32_t reply_n;                                        /* ripetizioni della risposta */
-    uint32_t tx_n;                                           /* slot trasmessi (per la sovrimpressione) */
+    int64_t rx_done_k;                                       /* last slot already listened to (not listened to again after the restart) */
+    uint32_t reply;                                          /* QRK reply (Parrot, Mute or remote control) to give */
+    uint32_t reply_n;                                        /* repetitions of the reply */
+    uint32_t tx_n;                                           /* slots transmitted (for the overlay) */
 } srt;
 
 static void srt_check(void)
@@ -886,7 +886,7 @@ static void srt_check(void)
 
 static bool slot_is_tx(int64_t k) { return ((k & 1) == 0) == (pdx_ext.slot_par == PDX_SLOT_PAR_EVEN); }
 
-/* attesa a radio spenta fino a t_ms (UTC): false se fermata */
+/* wait with the radio off until t_ms (UTC): false if stopped */
 static bool wait_until_ms(int64_t t_ms)
 {
     while (pdx_time_us() / 1000 < t_ms) {
@@ -901,48 +901,48 @@ static void slot_stop(void)
     pdx_led_idle();
     while (gpio_get_level(BOOT_GPIO) == 0) vTaskDelay(pdMS_TO_TICKS(20));
     discard_input();
-    printf("SLOT fermati: modo configurazione\n");
+    printf("SLOT stopped: configuration mode\n");
     reboot_and_run("CONFIGMODE");
 }
 
-/* ora per gli slot: GPS fino a 2 minuti, oppure NTP con la rete fissa (poi riavvio per la radio pulita) */
+/* time for the slots: GPS up to 2 minutes, or NTP with the wired network (then restart for a clean radio) */
 static bool slot_get_time(void)
 {
     if (pdx_time_us()) return true;
     if (pdx_ext.gps_on) {
-        printf("SLOT attesa dell'ora dal GPS (al massimo 120 s)...\n");
+        printf("SLOT waiting for the time from the GPS (120 s at most)...\n");
         for (int i = 0; i < 1200 && !pdx_time_us(); i++) {
             if (stop_requested()) slot_stop();
             if (i % 100 == 0 && i) {
                 pdx_gps_t g;
                 pdx_gps_get(&g);
-                printf("SLOT GPS: %s, %s, %d satelliti\n", g.seen ? "frasi NMEA ricevute" : "nessuna frase NMEA",
-                       g.fix ? "posizione valida" : "senza posizione", g.sats);
+                printf("SLOT GPS: %s, %s, %d satellites\n", g.seen ? "NMEA sentences received" : "no NMEA sentence",
+                       g.fix ? "valid position" : "no position", g.sats);
             }
             vTaskDelay(pdMS_TO_TICKS(100));
         }
     }
     if (!pdx_time_us() && pdx_ext.sta_on && pdx_ext.sta_ssid[0]) {
-        printf("SLOT ora dalla rete (NTP)...\n");
+        printf("SLOT time from the network (NTP)...\n");
         if (pdx_web_start() && pdx_web_sta())
             for (int i = 0; i < 200 && pdx_time_src() != PDX_TSRC_NTP; i++) vTaskDelay(pdMS_TO_TICKS(100));
         pdx_web_stop();
-        if (pdx_time_us()) reboot_and_run("SLOTRUN");      /* la radio è passata dal Wi-Fi: riavvio */
+        if (pdx_time_us()) reboot_and_run("SLOTRUN");      /* the radio went through the Wi-Fi: restart */
     }
     return pdx_time_us() != 0;
 }
 
-/* SLOTRUN [dry]: slot sincronizzati (dopo ogni riavvio). Nei propri slot di TX: risposta QRK in sospeso, altrimenti
- * il messaggio del QSO automatico, altrimenti il beacon (niente con il Parrot Muto: allora si ascolta). Negli altri
- * slot si ascolta. dry: dice cosa farebbe adesso, senza RF. */
+/* SLOTRUN [dry]: synchronized slots (after every restart). In its own TX slots: pending QRK reply, otherwise
+ * the automatic QSO message, otherwise the beacon (nothing with the Mute Parrot: then it listens). In the other
+ * slots it listens. dry: says what it would do now, without RF. */
 static void slot_run(bool dry)
 {
     srt_check();
-    if (!dry) { pdx_web_stop(); pdx_web_set_mode("slot sincronizzati"); }
+    if (!dry) { pdx_web_stop(); pdx_web_set_mode("synchronized slots"); }
     tele_qsy_window = false;
     if (!slot_get_time()) {
-        printf("SLOT ERR ora sconosciuta: collegare il GPS (SET gps on) o usare il Wi-Fi cliente (NTP)\n");
-        pdx_web_set_mode("slot: ora sconosciuta");
+        printf("SLOT ERR time unknown: connect the GPS (SET gps on) or use the Wi-Fi client (NTP)\n");
+        pdx_web_set_mode("slot: time unknown");
         return;
     }
     gps_apply_loc();
@@ -954,13 +954,13 @@ static void slot_run(bool dry)
         char tnow[24];
         pdx_time_fmt(tnow, sizeof(tnow));
         if (my && pos < 4000) {
-            /* inizio del mio slot di TX: cosa trasmettere */
-            const uint32_t secs = (uint32_t)((left - 2500) / 1000);   /* 2,5 s liberi alla fine per l'altro beacon */
+            /* start of my TX slot: what to transmit */
+            const uint32_t secs = (uint32_t)((left - 2500) / 1000);   /* 2.5 s left free at the end for the other beacon */
             qso_msg_t m;
             const bool qso = pdx_ext.qso_on && !srt.reply &&
                              (dry ? false : qso_tx(cfg.locator, pdx_ext.qso_mode == PDX_QSO_CQ, pdx_ext.qso_cq_every, &m));
-            const char *what = srt.reply ? "risposta QRK" : qso ? "QSO automatico" : pdx_ext.mute_on ? NULL : "beacon";
-            printf("SLOT %s UTC slot %lld (TX, %u s): %s\n", tnow, (long long)k, (unsigned)secs, what ? what : "niente (Parrot Muto): ascolto");
+            const char *what = srt.reply ? "QRK reply" : qso ? "automatic QSO" : pdx_ext.mute_on ? NULL : "beacon";
+            printf("SLOT %s UTC slot %lld (TX, %u s): %s\n", tnow, (long long)k, (unsigned)secs, what ? what : "nothing (Mute Parrot): listening");
             if (dry) { char q[96]; qso_state_text(q, sizeof(q)); printf("SLOT dry: QSO %s\n", q); return; }
             if (what) {
                 if (!wait_until_ms(k * L + 500)) slot_stop();
@@ -969,9 +969,9 @@ static void slot_run(bool dry)
                     char cmd[48];
                     const unsigned n = srt.reply_n ? srt.reply_n : 1;
                     srt.reply = 0;
-                    /* le ripetizioni stanno nello slot: durata di ognuna = slot / n */
+                    /* the repetitions fit in the slot: duration of each = slot / n */
                     snprintf(cmd, sizeof(cmd), "PARROTREPLY %u SLOT %u", (unsigned)(secs / n < 10 ? 10 : secs / n), n);
-                    handle(cmd);                                  /* non ritorna: riavvio in SLOTRUN */
+                    handle(cmd);                                  /* does not return: restart into SLOTRUN */
                     reboot_and_run("SLOTRUN");
                 }
                 bool sent = false;
@@ -990,14 +990,14 @@ static void slot_run(bool dry)
             }
         }
         if (k == srt.rx_done_k || left < 12000) {
-            /* slot già ascoltato o quasi finito: attesa del prossimo */
-            if (dry) { printf("SLOT %s UTC slot %lld: attesa del prossimo slot (%lld ms)\n", tnow, (long long)k, (long long)left); return; }
+            /* slot already listened to or almost over: wait for the next one */
+            if (dry) { printf("SLOT %s UTC slot %lld: waiting for the next slot (%lld ms)\n", tnow, (long long)k, (long long)left); return; }
             if (!wait_until_ms((k + 1) * L)) slot_stop();
             continue;
         }
-        /* ascolto fino a 1 s dalla fine dello slot */
+        /* listen until 1 s before the end of the slot */
         const unsigned ls = (unsigned)((left - 1000) / 1000);
-        printf("SLOT %s UTC slot %lld (%s, ascolto %u s)\n", tnow, (long long)k, my ? "mio, nulla da trasmettere" : "RX", ls);
+        printf("SLOT %s UTC slot %lld (%s, listening %u s)\n", tnow, (long long)k, my ? "mine, nothing to transmit" : "RX", ls);
         if (dry) return;
         srt.rx_done_k = k;
         tele_clear();
@@ -1010,15 +1010,15 @@ static void slot_run(bool dry)
         if (r > 0 && !is_qso) {
             if (tele_verdict() == TV_OK) { srt.reply = 1; srt.reply_n = 1; }
             else if (pdx_ext.mute_on ? mute_accept() : cfg.parrot_on) { srt.reply = 1; srt.reply_n = pdx_ext.mute_on ? pdx_ext.mute_n : 1; }
-            if (srt.reply) printf("SLOT risposta QRK a %s nel prossimo mio slot\n", parrot.call);
+            if (srt.reply) printf("SLOT QRK reply to %s in my next slot\n", parrot.call);
         }
-        if (r > 0 && is_qso && !pdx_ext.qso_on) printf("SLOT messaggio di QSO da %s ignorato (QSO automatico spento)\n", parrot.call);
+        if (r > 0 && is_qso && !pdx_ext.qso_on) printf("SLOT QSO message from %s ignored (automatic QSO off)\n", parrot.call);
         pdx_led_idle();
-        reboot_and_run("SLOTRUN");                           /* radio pulita per il prossimo slot */
+        reboot_and_run("SLOTRUN");                           /* clean radio for the next slot */
     }
 }
 
-/* stato per la dashboard (x.run di /api/status) */
+/* status for the dashboard (x.run of /api/status) */
 static const char *extra_json(void)
 {
     static char s[420];
@@ -1057,10 +1057,10 @@ static void handle_cmd(char *line)
         while (esp_timer_get_time() - t0 < 200000) {}
         const uint32_t c1 = esp_cpu_get_cycle_count();
         const int64_t t1 = esp_timer_get_time();
-        printf("TEMP chip %.1f C (sensore interno)\n", pdx_temp_read());
+        printf("TEMP chip %.1f C (internal sensor)\n", pdx_temp_read());
         { char t[24]; pdx_time_fmt(t, sizeof(t)); printf("TIME %s UTC (%s)\n", t, pdx_time_src_name()); }
-        printf("CPU %.3f MHz misurati (atteso 240)\n", (double)(c1 - c0) / (double)(t1 - t0));
-        printf("RAM interna libera %u KB (blocco DMA max %u KB), PSRAM libera %u KB\n",
+        printf("CPU %.3f MHz measured (expected 240)\n", (double)(c1 - c0) / (double)(t1 - t0));
+        printf("free internal RAM %u KB (max DMA block %u KB), free PSRAM %u KB\n",
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >> 10),
                (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) >> 10),
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >> 10));
@@ -1190,7 +1190,7 @@ static void handle_cmd(char *line)
         if (argc < 4) { printf("ERR ESPLAY <MHz> <amp> <s> [fec] [short] [nopilots] [cam|pip|img|live|user]\n"); return; }
         pdx_live_cfg_t lc;
         live_cfg_from(&lc, PDX_LV_ES, 0, pdx_parse_amp(argv[2]), "3/4");
-        lc.shortf = false;                                   /* prova: frame corti solo con "short" */
+        lc.shortf = false;                                   /* test: short frames only with "short" */
         for (int i = 4; i < argc; i++) {
             if (!strcasecmp(argv[i], "short")) lc.shortf = true;
             else if (!strcasecmp(argv[i], "nopilots")) lc.pilots = false;
@@ -1216,11 +1216,11 @@ static void handle_cmd(char *line)
                pdx_live_video_name(lc.video));
         tx_start_note();
         const char *why = NULL;
-        /* PARROTREPLY <s> MUTE|SLOT <n>: n risposte di fila (Parrot Muto) */
+        /* PARROTREPLY <s> MUTE|SLOT <n>: n replies in a row (Mute Parrot) */
         const unsigned reps = argc >= 4 ? (unsigned)atoi(argv[3]) : 1u;
         uint32_t ms = 0;
         for (unsigned rr = 0; rr < (reps >= 1 && reps <= 10 ? reps : 1u); rr++) {
-            if (rr) printf("PARROT risposta %u di %u\n", rr + 1, reps);
+            if (rr) printf("PARROT reply %u of %u\n", rr + 1, reps);
             ms = pdx_live_play(&lc, secs * 1000u, tx_stop_hw, &why);
             if (why || ms + 50u < secs * 1000u) break;
         }
@@ -1253,13 +1253,13 @@ static void handle_cmd(char *line)
         }
         printf("RXCAP end (the next TX restarts the board to bring the radio back to the modulator state)\n");
 
-    } else if (!strcasecmp(argv[0], "RXSTREAM")) {           /* RXSTREAM <MHz> <guadagno> <ms> [decim 8|16|32] [ordine 2|3] [shift] */
-        if (argc < 4) { printf("ERR RXSTREAM <MHz> <guadagno> <ms> [decim 8|16|32] [ordine 2|3] [shift]\n"); return; }
+    } else if (!strcasecmp(argv[0], "RXSTREAM")) {           /* RXSTREAM <MHz> <gain> <ms> [decim 8|16|32] [order 2|3] [shift] */
+        if (argc < 4) { printf("ERR RXSTREAM <MHz> <gain> <ms> [decim 8|16|32] [order 2|3] [shift]\n"); return; }
         const double mhz = atof(argv[1]);
         const unsigned gain = (unsigned)atoi(argv[2]), ms = (unsigned)atoi(argv[3]);
         const unsigned decim = argc >= 5 ? (unsigned)atoi(argv[4]) : 16, order = argc >= 6 ? (unsigned)atoi(argv[5]) : 3;
         const unsigned shift = argc >= 7 ? (unsigned)atoi(argv[6]) : decim >= 16 ? (order == 3 ? 8u : 4u) : (order == 3 ? 3u : 2u);
-        if (mhz < 2210.0 || mhz > 2790.0 || gain > 127) { printf("ERR LO 2210..2790 MHz, guadagno 0..127\n"); return; }
+        if (mhz < 2210.0 || mhz > 2790.0 || gain > 127) { printf("ERR LO 2210..2790 MHz, gain 0..127\n"); return; }
         const uint32_t fs = PDX_RX_FS_HZ / (decim ? decim : 16);
         const uint32_t n = (uint32_t)((uint64_t)ms * fs / 1000u);
         if (!rx_buf) rx_buf = heap_caps_malloc(RX_BUF_BYTES, MALLOC_CAP_SPIRAM);
@@ -1331,12 +1331,12 @@ static void handle_cmd(char *line)
         printf("RXDUMP %u %08" PRIx32 " %u %u\n", (unsigned)rx_len, crc, (unsigned)rx_fs, (unsigned)rx_lo);
         fflush(stdout);
         con_wait_tx(pdMS_TO_TICKS(200));
-        /* RXDUMP [primo blocco] [numero di blocchi]: blocchi da 4 KB, ognuno A5 5A, indice (u32), lunghezza (u16),
-         * dati, CRC32 (u32): il PC richiede solo quelli rovinati */
+        /* RXDUMP [first block] [number of blocks]: 4 KB blocks, each A5 5A, index (u32), length (u16),
+         * data, CRC32 (u32): the PC requests only the damaged ones */
         const uint32_t nblk = (rx_len + 4095u) / 4096u;
         const uint32_t b0 = argc >= 2 ? (uint32_t)atoi(argv[1]) : 0, bn = argc >= 3 ? (uint32_t)atoi(argv[2]) : nblk;
         con_set_baud(230400);
-        vTaskDelay(pdMS_TO_TICKS(800));                       /* il PC cambia velocità */
+        vTaskDelay(pdMS_TO_TICKS(800));                       /* the PC changes speed */
         for (uint32_t b = b0; b < b0 + bn && b < nblk; b++) {
             const uint32_t off = b * 4096u, k = rx_len - off < 4096u ? rx_len - off : 4096u;
             const uint32_t c = esp_rom_crc32_le(0, rx_buf + off, k);
@@ -1367,7 +1367,7 @@ static void handle_cmd(char *line)
         for (int i = 2; i < argc; i++) if (!strcasecmp(argv[i], "QSY")) qsy = true;
         bool dry = false;
         for (int i = 2; i < argc; i++) if (!strcasecmp(argv[i], "dry")) dry = true;
-        if (dry) {                                           /* prova: ascolto vero, nessun riavvio e nessuna TX */
+        if (dry) {                                           /* test: real listening, no restart and no TX */
             tele_qsy_window = qsy;
             const int r = parrot_listen((unsigned)s, cfg.parrot_stab);
             printf("PARROTPAUSE dry: after the pause %s\n", r > 0 ? "reply (PARROTREPLY ... BEACON)" : r == 0 ? "cycle resume (BEACON)" : "configuration (stopped)");
@@ -1375,16 +1375,16 @@ static void handle_cmd(char *line)
         }
         parrot_pause_run((uint32_t)s, qsy);
 
-    } else if (!strcasecmp(argv[0], "TELEWIFI")) {          /* TELEWIFI <s>: WIFI SETUP dal telecontrollo (dopo il riavvio) */
+    } else if (!strcasecmp(argv[0], "TELEWIFI")) {          /* TELEWIFI <s>: WIFI SETUP from the remote control (after the restart) */
         const long s = argc >= 2 ? atol(argv[1]) : PDX_TELE_WIFI_S;
         if (s < 10 || s > 3600) { printf("ERR TELEWIFI <10..3600 s> [dry]\n"); return; }
         tele_wifi_run((uint32_t)s, argc >= 3 && !strcasecmp(argv[2], "dry"));
 
-    } else if (!strcasecmp(argv[0], "TELEOFF")) {           /* BEACON OFF dal telecontrollo (dopo il riavvio) */
+    } else if (!strcasecmp(argv[0], "TELEOFF")) {           /* BEACON OFF from the remote control (after the restart) */
         tele_off_run();
 
     } else if (!strcasecmp(argv[0], "TELEEXEC")) {
-        /* prova senza RF: esegue in RAM (NON salva) la decisione dell'ultimo PARROTDEC e dice il passo seguente */
+        /* test without RF: executes in RAM (does NOT save) the decision of the last PARROTDEC and says the next step */
         char l[160];
         tele_decision_line(l, sizeof(l));
         printf("%s\n", l);
@@ -1392,7 +1392,7 @@ static void handle_cmd(char *line)
         const int nx = tele_execute(&cfg, false);
         pdx_cfg_unlock();
         static const char *const NAMES[] = TN_NAMES;
-        printf("TELEEXEC passo seguente: %s (non eseguito)\n", NAMES[nx >= 0 && nx <= TN_WIFI ? nx : 0]);
+        printf("TELEEXEC next step: %s (not executed)\n", NAMES[nx >= 0 && nx <= TN_WIFI ? nx : 0]);
         pdx_cfg_print(&cfg);
         pdx_tele_print();
 
@@ -1414,15 +1414,15 @@ static void handle_cmd(char *line)
         pdx_web_set_mode("Parrot: listening");
         pdx_web_stop();
         if (only_dec) {
-            if (!rx_len) { printf("ERR nessuna cattura\n"); return; }
+            if (!rx_len) { printf("ERR no capture\n"); return; }
             tele_qsy_window = argc >= 2 && !strcasecmp(argv[1], "QSY");
             s2rx_env_t env = {rxdec_alloc, rxdec_free, rxdec_log, rxdec_ms, parrot_on_call, parrot_cst, PARROT_CST_MAX};
             s2rx_report_t rep;
             s2rx_set_board_capture(rx_board);
-            s2rx_set_narrow(rx_board && rx_fs == 500000u);   /* cattura stretta del Parrot (LO spostato) */
+            s2rx_set_narrow(rx_board && rx_fs == 500000u);   /* narrow Parrot capture (shifted LO) */
             s2rx_run((const int8_t *)rx_buf, rx_len / 2u, (float)rx_fs, 0, &env, &rep, parrot_ts, RXDEC_TS_MAX, parrot_ok);
             pdx_led_idle();
-            if (!rep.call[0]) { printf("PARROT nessun nominativo letto\n"); tele_analyse(rep.ts_packets); return; }
+            if (!rep.call[0]) { printf("PARROT no callsign read\n"); tele_analyse(rep.ts_packets); return; }
             parrot_store(&rep, capture_dbfs((const int8_t *)rx_buf, rx_len / 2u));
         } else if (parrot_listen(listen_s, stab_s) <= 0) {
             return;
@@ -1441,8 +1441,8 @@ static void handle_cmd(char *line)
         parrot_texts();
         pdx_live_cfg_t lc;
         live_cfg_from(&lc, PDX_LV_IMG, cfg.freq_khz, cfg.amp, cfg.fec);
-        lc.bg = pdx_media_map(PDX_MEDIA_IMG_STD, NULL);              /* barre standard con i dati in sovrimpressione */
-        /* telecontrollo: righe del comando o pagina (HELP, QSY, STATUS, TEST) */
+        lc.bg = pdx_media_map(PDX_MEDIA_IMG_STD, NULL);              /* standard bars with the data in the overlay */
+        /* remote control: command lines or page (HELP, QSY, STATUS, TEST) */
         static tele_texts_t tt;
         static char qrk_line[48];
         snprintf(qrk_line, sizeof(qrk_line), "QSO %s MER %.1fdB D%.1f %ukS", parrot.call, (double)parrot.mer,
@@ -1452,12 +1452,12 @@ static void handle_cmd(char *line)
         lc.cmd1 = tt.cmd1;
         lc.cmd2 = tt.cmd2;
         if (tt.page_n || tt.cmd1[0]) {
-            for (int i = 0; i < tt.page_n; i++) printf("TELE pagina %d: %s\n", i, tt.page[i]);
-            if (tt.cmd1[0]) printf("TELE risposta: %s | %s\n", tt.cmd1, tt.cmd2);
+            for (int i = 0; i < tt.page_n; i++) printf("TELE page %d: %s\n", i, tt.page[i]);
+            if (tt.cmd1[0]) printf("TELE reply: %s | %s\n", tt.cmd1, tt.cmd2);
         }
-        if (!pdx_pip_valid() && !tt.page_n) printf("PARROT riquadro assente o non valido dopo il riavvio\n");
+        if (!pdx_pip_valid() && !tt.page_n) printf("PARROT box missing or invalid after the restart\n");
         if (lc.bg && pdx_pip_valid() && !tt.page_n) {
-            /* riquadro del ricevuto (immagine H.264 o costellazione) in basso a destra, sotto la fascia del QRK */
+            /* box of the received signal (H.264 image or constellation) at the bottom right, below the QRK band */
             static uint8_t *bgp;
             if (!bgp) bgp = heap_caps_malloc(PDX_IMG_BYTES, MALLOC_CAP_SPIRAM);
             if (bgp) {
@@ -1466,8 +1466,8 @@ static void handle_cmd(char *line)
                 uint8_t *img = bgp + PDX_IMG_HDR + (size_t)PDX_SRC_Y0 * PDX_IMG_W * 2;
                 const int pw = pdx_pip_w(), px = (PDX_CAM_W - pw - 8) & ~1, py = 60;
                 pdx_pip_paste(img, PDX_CAM_W, PDX_CAM_H, px, py);
-                /* etichetta sotto il riquadro, dentro l'immagine (bordo a 8 px dai lati) */
-                /* con le righe gialle del comando (y 144..176) l'etichetta va dentro il riquadro, sul bordo basso */
+                /* label below the box, inside the image (border 8 px from the sides) */
+                /* with the yellow command lines (y 144..176) the label goes inside the box, on the bottom edge */
                 pdx_ovl_text(img, PDX_CAM_W, PDX_CAM_H, px + 2, tt.cmd1[0] ? py + pdx_pip_h() - 17 : py + pdx_pip_h() + 4,
                              pdx_pip_label(), 1);
                 lc.bg = bgp;
@@ -1481,8 +1481,8 @@ static void handle_cmd(char *line)
         lc.qrk3 = parrot_l3;
         lc.qrk4 = parrot_l4;
         lc.provider = parrot_prov;
-        /* si risponde con il symbol rate e la lunghezza dei frame della stazione ricevuta (il suo ricevitore è già lì),
-         * da 40 a 500 kS; sotto 100 kS immagine fissa senza audio (live_tx) */
+        /* the reply uses the symbol rate and the frame length of the received station (its receiver is already there),
+         * from 40 to 500 kS; below 100 kS a still image without audio (live_tx) */
         { static const uint32_t SRS[] = {40000, 50000, 66666, 100000, 125000, 250000, 333000, 400000, 500000};
           const unsigned ns = sizeof(SRS) / sizeof(SRS[0]);
           uint32_t b = SRS[0];
@@ -1505,16 +1505,16 @@ static void handle_cmd(char *line)
         const char *why;
         const uint32_t ms = pdx_live_play(&lc, secs * 1000u, tx_stop_hw, &why);
         if (why) printf("ERR %s\n", why);
-        /* PARROTREPLY <s> BEACON|TELE: risposta data dentro il ciclo del beacon (o nel BEACON OFF); a risposta completa
-         * si esegue l'eventuale comando del telecontrollo e si va al passo seguente (la radio è già nello stato del
-         * modulatore); se la risposta è stata fermata si va in configurazione come sempre, senza eseguire nulla */
+        /* PARROTREPLY <s> BEACON|TELE: reply given inside the beacon cycle (or in BEACON OFF); when the reply is complete
+         * any remote control command is executed and it goes to the next step (the radio is already in the
+         * modulator state); if the reply was stopped it goes to configuration as always, executing nothing */
         const bool in_cycle = argc >= 3 && (!strcasecmp(argv[2], "BEACON") || !strcasecmp(argv[2], "TELE") ||
                                             !strcasecmp(argv[2], "MUTE") || !strcasecmp(argv[2], "SLOT"));
         if (in_cycle && ms + 50u >= secs * 1000u) {
             discard_input();
             pdx_led_idle();
             if (tele_pending()) {
-                printf("TX OFF dopo %u ms: esecuzione del comando\n", (unsigned)ms);
+                printf("TX OFF after %u ms: executing the command\n", (unsigned)ms);
                 pdx_cfg_lock();
                 const int nx = tele_execute(&cfg, true);
                 pdx_cfg_unlock();
@@ -1522,14 +1522,14 @@ static void handle_cmd(char *line)
                 return;
             }
             tele_clear();
-            printf("TX OFF dopo %u ms: il ciclo del beacon riprende\n", (unsigned)ms);
+            printf("TX OFF after %u ms: the beacon cycle resumes\n", (unsigned)ms);
             if (!strcasecmp(argv[2], "TELE")) reboot_and_run("TELEOFF");
             if (!strcasecmp(argv[2], "MUTE")) reboot_and_run("MUTE");
             if (!strcasecmp(argv[2], "SLOT")) reboot_and_run("SLOTRUN");
             run_beacon();
             return;
         }
-        if (tele_pending()) printf("TELE comando NON eseguito (risposta fermata o fuori dal ciclo)\n");
+        if (tele_pending()) printf("TELE command NOT executed (reply stopped or outside the cycle)\n");
         tele_clear();
         tx_end_note(ms, true);
 
@@ -1591,7 +1591,7 @@ static void handle_cmd(char *line)
         printf("RXDEC %u samples at %u S/s, free PSRAM %u KB\n", (unsigned)(rx_len / 2u), (unsigned)rx_fs,
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024u));
         s2rx_set_board_capture(rx_board);
-        s2rx_set_narrow(rx_board && rx_fs == 500000u);       /* cattura stretta del Parrot (LO spostato) */
+        s2rx_set_narrow(rx_board && rx_fs == 500000u);       /* narrow Parrot capture (shifted LO) */
         const uint32_t np = s2rx_run((const int8_t *)rx_buf, rx_len / 2u, (float)rx_fs, argc >= 2 ? (uint32_t)atoi(argv[1]) : 0u,
                                      &env, &rep, ts, RXDEC_TS_MAX, ok);
         printf("RXDEC result: detected %d SR %u freq %+.1f Hz MER %.1f dB D %.1f frame %d LDPC %d BB %d TS %u (bad %u) "
@@ -1600,22 +1600,22 @@ static void handle_cmd(char *line)
                rep.bb_ok, (unsigned)np, (unsigned)rep.ts_crc_bad, rep.call[0] ? rep.call : "-", (unsigned)rep.ms_total,
                (unsigned)rep.ms_front, (unsigned)rep.ms_sync, (unsigned)rep.ms_frames,
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024u));
-    } else if (!strcasecmp(argv[0], "TONEDEC")) {            /* TONEDEC: toni nell'audio dell'ultimo TS decodificato */
-        if (!parrot_np) { printf("ERR nessun TS decodificato (prima PARROTDEC dopo RXLOAD)\n"); return; }
+    } else if (!strcasecmp(argv[0], "TONEDEC")) {            /* TONEDEC: tones in the audio of the last decoded TS */
+        if (!parrot_np) { printf("ERR no TS decoded (first PARROTDEC after RXLOAD)\n"); return; }
         tele_analyse(parrot_np);
 
     } else if (!strcasecmp(argv[0], "TONETEST")) {
-        /* TONETEST <ch> <dBFS per tono> [secondi] [rumore dBFS rms]: toni sintetici a 48 kHz nel decimatore e nel
-         * riconoscitore del firmware (prova del C senza AAC) */
+        /* TONETEST <ch> <dBFS per tone> [seconds] [noise dBFS rms]: synthetic tones at 48 kHz into the decimator and the
+         * firmware recognizer (test of the C code without AAC) */
         const int ch = argc >= 2 ? atoi(argv[1]) : 0;
         const float lev = argc >= 3 ? (float)atof(argv[2]) : -24.0f;
         const float secs = argc >= 4 ? (float)atof(argv[3]) : 1.9f;
         const float noise = argc >= 5 ? (float)atof(argv[4]) : -200.0f;
         int a, b;
         st_channel_tones(ch, &a, &b);
-        if (a < 0 || secs < 0.2f || secs > 4.0f) { printf("ERR TONETEST <0..20> <dBFS> [0,2..4 s] [rumore dBFS]\n"); return; }
+        if (a < 0 || secs < 0.2f || secs > 4.0f) { printf("ERR TONETEST <0..20> <dBFS> [0.2..4 s] [noise dBFS]\n"); return; }
         st_decim_t *d = heap_caps_malloc(sizeof(st_decim_t), MALLOC_CAP_SPIRAM);
-        if (!d || !st_decim_init(d, 48000)) { free(d); printf("ERR memoria\n"); return; }
+        if (!d || !st_decim_init(d, 48000)) { free(d); printf("ERR memory\n"); return; }
         const int64_t t0 = esp_timer_get_time();
         const float amp = powf(10.0f, lev / 20.0f), namp = powf(10.0f, noise / 20.0f) * 1.7320508f;
         const uint32_t n = (uint32_t)(secs * 48000.0f);
@@ -1627,8 +1627,8 @@ static void handle_cmd(char *line)
             const uint32_t k = n - i < 256 ? n - i : 256;
             for (uint32_t j = 0; j < k; j++) {
                 seed = seed * 1664525u + 1013904223u;
-                const float w = ((float)(seed >> 8) / 8388608.0f - 1.0f) * namp;   /* uniforme, rms = namp/sqrt(3) */
-                buf[j] = amp * (sinf(pa) + sinf(pb + 1.0f)) + w;                  /* fase incrementale: niente double */
+                const float w = ((float)(seed >> 8) / 8388608.0f - 1.0f) * namp;   /* uniform, rms = namp/sqrt(3) */
+                buf[j] = amp * (sinf(pa) + sinf(pb + 1.0f)) + w;                  /* incremental phase: no double */
                 pa += wa; if (pa > 2.0f * (float)M_PI) pa -= 2.0f * (float)M_PI;
                 pb += wb; if (pb > 2.0f * (float)M_PI) pb -= 2.0f * (float)M_PI;
             }
@@ -1638,19 +1638,19 @@ static void handle_cmd(char *line)
         st_result_t r;
         st_detect(d->low, d->nlow, d->fs_low, &r);
         const int64_t t2 = esp_timer_get_time();
-        printf("TONETEST CH%02d %.0f dBFS %.1f s rumore %.0f dBFS -> %s%02d (%s) S/N %.1f/%.1f dB livelli %.2f/%.2f dBFS "
-               "meta' %.1f/%.1f | %u campioni a %.1f Hz, decimatore %u ms, riconoscitore %u ms\n",
-               ch, (double)lev, (double)secs, (double)noise, r.channel >= 0 ? "CH" : "nessuno ", r.channel >= 0 ? r.channel : 0,
+        printf("TONETEST CH%02d %.0f dBFS %.1f s noise %.0f dBFS -> %s%02d (%s) S/N %.1f/%.1f dB levels %.2f/%.2f dBFS "
+               "half %.1f/%.1f | %u samples at %.1f Hz, decimator %u ms, recognizer %u ms\n",
+               ch, (double)lev, (double)secs, (double)noise, r.channel >= 0 ? "CH" : "none ", r.channel >= 0 ? r.channel : 0,
                r.reason, (double)r.snr_db[a], (double)r.snr_db[b], (double)r.level_dbfs[a], (double)r.level_dbfs[b],
                (double)r.half_db[0], (double)r.half_db[1], (unsigned)d->nlow, (double)d->fs_low,
                (unsigned)((t1 - t0) / 1000), (unsigned)((t2 - t1) / 1000));
-        printf("TONETEST S/N 7 toni:");
+        printf("TONETEST S/N 7 tones:");
         for (int t = 0; t < ST_NTONES; t++) printf(" %.1f", (double)r.snr_db[t]);
         printf("\n");
         free(d);
 
-    } else if (!strcasecmp(argv[0], "LEDTEST")) {            /* semaforo del LED senza RF: verde, giallo, rosso a 3 livelli */
-        printf("LED verde fisso (RX) per 3 s\n"); fflush(stdout);
+    } else if (!strcasecmp(argv[0], "LEDTEST")) {            /* LED traffic light without RF: green, yellow, red at 3 levels */
+        printf("LED steady green (RX) for 3 s\n"); fflush(stdout);
         pdx_led_rx();
         vTaskDelay(pdMS_TO_TICKS(3000));
         printf("LED steady yellow (idle) for 3 s\n"); fflush(stdout);
@@ -1678,15 +1678,15 @@ static void handle_cmd(char *line)
         pdx_seq_print();
         pdx_xtal_print();
 
-    } else if (!strcasecmp(argv[0], "XTAL")) {               /* XTAL = correzione del quarzo; chiavi con SET (xtal, xtalp0...) */
+    } else if (!strcasecmp(argv[0], "XTAL")) {               /* XTAL = crystal correction; keys with SET (xtal, xtalp0...) */
         pdx_xtal_print();
 
-    } else if (!strcasecmp(argv[0], "SEQ")) {                /* SEQ = sequencer dei relè; chiavi con SET (seq, seqen1, seqd1...) */
+    } else if (!strcasecmp(argv[0], "SEQ")) {                /* SEQ = relay sequencer; keys with SET (seq, seqen1, seqd1...) */
         pdx_seq_print();
 
-    } else if (!strcasecmp(argv[0], "SEQTEST")) {            /* SEQTEST [cicli] [ms]: TX/RX dei relè SENZA RF, prova a banco */
+    } else if (!strcasecmp(argv[0], "SEQTEST")) {            /* SEQTEST [cycles] [ms]: TX/RX of the relays WITHOUT RF, bench test */
         const int nc = argc >= 2 ? atoi(argv[1]) : 1, ms = argc >= 3 ? atoi(argv[2]) : 2000;
-        if (!pdx_seq.on) { printf("ERR sequencer spento (SET seq on)\n"); return; }
+        if (!pdx_seq.on) { printf("ERR sequencer off (SET seq on)\n"); return; }
         if (nc < 1 || nc > 50 || ms < 100 || ms > 20000) { printf("ERR SEQTEST [1..50] [100..20000 ms]\n"); return; }
         for (int i = 0; i < nc && !stop_requested(); i++) {
             int64_t t0 = esp_timer_get_time();
@@ -1702,24 +1702,24 @@ static void handle_cmd(char *line)
         }
         discard_input();
 
-    } else if (!strcasecmp(argv[0], "TELE")) {               /* TELE = telecontrollo; chiavi con SET (tele, tch5, tcall0...) */
+    } else if (!strcasecmp(argv[0], "TELE")) {               /* TELE = remote control; keys with SET (tele, tch5, tcall0...) */
         pdx_tele_print();
 
-    } else if (!strcasecmp(argv[0], "TELESAFE")) {           /* la configurazione applicata diventa quella "sicura" */
+    } else if (!strcasecmp(argv[0], "TELESAFE")) {           /* the applied configuration becomes the "safe" one */
         pdx_cfg_lock();
         const bool ok = pdx_tele_safe_store(&cfg);
         pdx_cfg_unlock();
-        printf(ok ? "OK configurazione sicura salvata\n" : "ERR salvataggio\n");
+        printf(ok ? "OK safe configuration saved\n" : "ERR saving\n");
 
-    } else if (!strcasecmp(argv[0], "SET")) {                /* SET <chiave> <valore>  (poi SAVE per salvare) */
-        /* le chiavi nuove (nome della rete fissa) possono avere spazi nel valore: si prende il resto della riga */
+    } else if (!strcasecmp(argv[0], "SET")) {                /* SET <key> <value>  (then SAVE to save) */
+        /* the new keys (wired network name) may have spaces in the value: the rest of the line is taken */
         const char *ext_val = argc >= 3 ? argv[2] : "";
         if (argc >= 3 && pdx_ext_key(argv[1])) {
             const char *p = current_line;
             for (int w = 0; w < 2; w++) { while (*p == ' ' || *p == '\t') p++; while (*p && *p != ' ' && *p != '\t') p++; }
             while (*p == ' ' || *p == '\t') p++;
             ext_val = p;
-        } else if (argc != 3) { printf("ERR SET <chiave> <valore>\n"); return; }
+        } else if (argc != 3) { printf("ERR SET <key> <value>\n"); return; }
         pdx_cfg_lock();
         const bool tk = pdx_tele_key(argv[1]), sk = pdx_seq_key(argv[1]), xk = pdx_xtal_key(argv[1]), ek = pdx_ext_key(argv[1]);
         const char *why = xk ? pdx_xtal_set(argv[1], argv[2]) : sk ? pdx_seq_set(argv[1], argv[2])
@@ -1756,11 +1756,11 @@ static void handle_cmd(char *line)
         if (frames < 1 || frames > 1000) { printf("ERR frames 1..1000\n"); return; }
         pdx_cam_bench(atoi(argv[1]), atoi(argv[2]), frames, atoi(argv[4]), atoi(argv[5]));
 
-    } else if (!strcasecmp(argv[0], "SDINFO")) {             /* microSD: scheda, spazio, .bin di /beacon (sola lettura) */
+    } else if (!strcasecmp(argv[0], "SDINFO")) {             /* microSD: card, space, .bin files in /beacon (read only) */
         pdx_sd_print();
-        if (pdx_ext.sd_n) printf("SD prossimo della scaletta: %s\n", pdx_sd_next_name());
+        if (pdx_ext.sd_n) printf("SD next in the playlist: %s\n", pdx_sd_next_name());
 
-    } else if (!strcasecmp(argv[0], "SDLOAD")) {             /* SDLOAD <file.bin>: lettura in PSRAM e verifica (no RF) */
+    } else if (!strcasecmp(argv[0], "SDLOAD")) {             /* SDLOAD <file.bin>: read into PSRAM and verify (no RF) */
         if (argc != 2) { printf("ERR SDLOAD <file.bin>\n"); return; }
         uint32_t sz;
         char d[96];
@@ -1772,74 +1772,74 @@ static void handle_cmd(char *line)
     } else if (!strcasecmp(argv[0], "EXT")) {
         pdx_ext_print();
 
-    } else if (!strcasecmp(argv[0], "TIME")) {               /* ora, origine e GPS */
+    } else if (!strcasecmp(argv[0], "TIME")) {               /* time, source and GPS */
         char t[24];
         pdx_time_fmt(t, sizeof(t));
         pdx_gps_t g;
         pdx_gps_get(&g);
-        printf("TIME %s UTC, origine %s, ultima sincronizzazione %d s fa\n", t, pdx_time_src_name(), (int)pdx_time_age_s());
-        printf("GPS %s | frasi %u (errate %u) | %s | satelliti %d | %.5f %.5f | locatore %s\n",
-               pdx_ext.gps_on ? "acceso" : "spento", (unsigned)g.sentences, (unsigned)g.bad,
-               g.fix ? "posizione valida" : "senza posizione", g.sats, g.fix ? g.lat : 0.0, g.fix ? g.lon : 0.0,
+        printf("TIME %s UTC, source %s, last synchronization %d s ago\n", t, pdx_time_src_name(), (int)pdx_time_age_s());
+        printf("GPS %s | sentences %u (bad %u) | %s | satellites %d | %.5f %.5f | locator %s\n",
+               pdx_ext.gps_on ? "on" : "off", (unsigned)g.sentences, (unsigned)g.bad,
+               g.fix ? "valid position" : "no position", g.sats, g.fix ? g.lat : 0.0, g.fix ? g.lon : 0.0,
                g.fix ? g.loc : "-");
 
-    } else if (!strcasecmp(argv[0], "TIMESET")) {            /* TIMESET <unix ms>: ora a mano (prove, PC senza GPS) */
-        if (argc != 2 || atoll(argv[1]) < 1767225600000LL) { printf("ERR TIMESET <ms dal 1970, UTC>\n"); return; }
+    } else if (!strcasecmp(argv[0], "TIMESET")) {            /* TIMESET <unix ms>: time set by hand (tests, PC without GPS) */
+        if (argc != 2 || atoll(argv[1]) < 1767225600000LL) { printf("ERR TIMESET <ms since 1970, UTC>\n"); return; }
         pdx_time_set(atoll(argv[1]) * 1000, esp_timer_get_time(), PDX_TSRC_WEB);
         char t[24];
         pdx_time_fmt(t, sizeof(t));
-        printf("OK ora %s UTC\n", t);
+        printf("OK time %s UTC\n", t);
 
-    } else if (!strcasecmp(argv[0], "SLOTINFO")) {           /* cosa farebbero gli slot adesso (nessuna RF) */
+    } else if (!strcasecmp(argv[0], "SLOTINFO")) {           /* what the slots would do now (no RF) */
         slot_run(true);
 
-    } else if (!strcasecmp(argv[0], "SLOTRUN")) {            /* slot sincronizzati (dopo il riavvio) */
+    } else if (!strcasecmp(argv[0], "SLOTRUN")) {            /* synchronized slots (after the restart) */
         slot_run(false);
 
-    } else if (!strcasecmp(argv[0], "MUTE")) {               /* Parrot Muto (dopo il riavvio) */
+    } else if (!strcasecmp(argv[0], "MUTE")) {               /* Mute Parrot (after the restart) */
         mute_run();
 
-    } else if (!strcasecmp(argv[0], "NETPAUSE")) {           /* NETPAUSE <s>: pausa con la rete fissa (dopo il riavvio) */
+    } else if (!strcasecmp(argv[0], "NETPAUSE")) {           /* NETPAUSE <s>: pause with the wired network (after the restart) */
         const long s = argc >= 2 ? atol(argv[1]) : 0;
         if (s < 5 || s > 3600) { printf("ERR NETPAUSE <5..3600 s>\n"); return; }
         net_pause_run((uint32_t)s);
 
     } else if (!strcasecmp(argv[0], "QSOLOG")) {
-        if (argc == 2 && !strcasecmp(argv[1], "CLEAR")) printf(qso_log_clear() ? "OK registro cancellato\n" : "ERR NVS\n");
+        if (argc == 2 && !strcasecmp(argv[1], "CLEAR")) printf(qso_log_clear() ? "OK log cleared\n" : "ERR NVS\n");
         else qso_log_print();
 
-    } else if (!strcasecmp(argv[0], "QSOTEST")) {            /* QSOTEST <da> <MER> <fornitore...>: RX simulato, no RF */
-        if (argc < 4) { printf("ERR QSOTEST <da> <MER> <fornitore SDT>\n"); return; }
-        const char *pv = current_line;                    /* il fornitore è il resto della riga dopo tre parole */
+    } else if (!strcasecmp(argv[0], "QSOTEST")) {            /* QSOTEST <from> <MER> <provider...>: simulated RX, no RF */
+        if (argc < 4) { printf("ERR QSOTEST <from> <MER> <SDT provider>\n"); return; }
+        const char *pv = current_line;                    /* the provider is the rest of the line after three words */
         for (int w = 0; w < 3; w++) { while (*pv == ' ' || *pv == '\t') pv++; while (*pv && *pv != ' ' && *pv != '\t') pv++; }
         while (*pv == ' ' || *pv == '\t') pv++;
         qso_rx(cfg.callsign, argv[1], pv, (float)atof(argv[2]), pdx_ext.qso_tries);
         char q[96];
         qso_state_text(q, sizeof(q));
-        printf("QSOTEST stato: %s\n", q);
+        printf("QSOTEST state: %s\n", q);
 
-    } else if (!strcasecmp(argv[0], "QSOTX")) {              /* QSOTX: cosa trasmetterebbe il prossimo slot (no RF) */
+    } else if (!strcasecmp(argv[0], "QSOTX")) {              /* QSOTX: what the next slot would transmit (no RF) */
         qso_msg_t m;
         if (qso_tx(cfg.locator, pdx_ext.qso_mode == PDX_QSO_CQ, pdx_ext.qso_cq_every, &m)) {
             char t[48];
             qso_format(&m, t, sizeof(t));
-            printf("QSOTX \"%s\" (servizio %s)\n", t, cfg.callsign);
-        } else printf("QSOTX nessun messaggio: beacon normale\n");
+            printf("QSOTX \"%s\" (service %s)\n", t, cfg.callsign);
+        } else printf("QSOTX no message: normal beacon\n");
 
     } else if (!strcasecmp(argv[0], "QSORESET")) {
         qso_reset();
-        printf("OK QSO automatico a riposo\n");
+        printf("OK automatic QSO idle\n");
 
-    } else if (!strcasecmp(argv[0], "SDFORMAT")) {           /* SDFORMAT CONFERMO: FAT32 + /beacon (cancella tutto) */
+    } else if (!strcasecmp(argv[0], "SDFORMAT")) {           /* SDFORMAT CONFERMO: FAT32 + /beacon (erases everything) */
         if (argc != 2 || strcmp(argv[1], "CONFERMO")) {
-            printf("ERR la formattazione cancella tutta la microSD: SDFORMAT CONFERMO\n");
+            printf("ERR formatting erases the whole microSD: SDFORMAT CONFERMO\n");
             return;
         }
-        printf("SD formattazione FAT32 in corso (qualche secondo)...\n");
+        printf("SD FAT32 formatting in progress (a few seconds)...\n");
         fflush(stdout);
         const char *why = pdx_sd_format();
         if (why) printf("SD ERR %s\n", why);
-        else { printf("OK SD formattata FAT32, cartella /beacon creata\n"); pdx_sd_print(); }
+        else { printf("OK SD formatted FAT32, /beacon folder created\n"); pdx_sd_print(); }
 
     } else {
         printf("ERR unknown command\n");
@@ -1876,7 +1876,7 @@ static void autostart(void)
 
 void app_main(void)
 {
-    pdx_seq_early_init();                          /* relè della stazione: uscite basse (RX) prima di tutto */
+    pdx_seq_early_init();                          /* station relays: outputs low (RX) before anything else */
     con_init();
     gpio_config_t boot_pin = {.pin_bit_mask = 1ull << BOOT_GPIO, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
     gpio_config(&boot_pin);
@@ -1885,21 +1885,21 @@ void app_main(void)
     printf("PHY ready, LO %.3f Hz\n", pdx_rf_lo_hz());
     printf(pdx_cfg_load(&cfg) ? "configuration loaded\n" : "no saved configuration: default values\n");
     pdx_cfg_print(&cfg);
-    if (!pdx_tele_load()) printf("telecontrollo: nessuna configurazione salvata, valori predefiniti\n");
+    if (!pdx_tele_load()) printf("remote control: no saved configuration, default values\n");
     pdx_tele_print();
-    if (!pdx_seq_load()) printf("sequencer: nessuna configurazione salvata, valori predefiniti (spento)\n");
+    if (!pdx_seq_load()) printf("sequencer: no saved configuration, default values (off)\n");
     pdx_seq_print();
     pdx_web_init(&cfg, FW_VERSION);
     pdx_led_set_mode(cfg.led);
     pdx_led_init();
     pdx_temp_init();
-    if (!pdx_xtal_load()) printf("quarzo: nessuna correzione salvata (spenta)\n");
+    if (!pdx_xtal_load()) printf("crystal: no saved correction (off)\n");
     pdx_xtal_print();
-    if (!pdx_ext_load()) printf("funzioni del 30/11: nessuna configurazione salvata, valori predefiniti\n");
+    if (!pdx_ext_load()) printf("30/11 functions: no saved configuration, default values\n");
     pdx_ext_print();
     pdx_time_init();
     qso_boot();
-    if (pdx_ext.gps_on && !pdx_gps_start(pdx_ext.gps_pin)) printf("GPS ERR UART1 su GPIO%u\n", pdx_ext.gps_pin);
+    if (pdx_ext.gps_on && !pdx_gps_start(pdx_ext.gps_pin)) printf("GPS ERR UART1 on GPIO%u\n", pdx_ext.gps_pin);
     pdx_web_extra_status = extra_json;
     pdx_rf_cw_tick = cw_tick;
     tele_rt_boot(esp_reset_reason() == ESP_RST_SW);

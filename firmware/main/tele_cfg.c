@@ -1,5 +1,5 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Telecontrollo T2a: configurazione in NVS (vedi tele_cfg.h). */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Remote control T2a: configuration in NVS (see tele_cfg.h). */
 #include "tele_cfg.h"
 #include "beacon_cfg.h"
 
@@ -35,7 +35,7 @@ void pdx_tele_defaults(pdx_tele_t *t)
         PDX_TF_QSY5, PDX_TF_QSY6, PDX_TF_CAM, PDX_TF_SAFE, PDX_TF_REBOOT, PDX_TF_WIFI, PDX_TF_TEST};
     memset(t, 0, sizeof(*t));
     t->version = PDX_TELE_VERSION;
-    t->enabled = 0;               /* di fabbrica spento: si accende dalla dashboard con almeno un nominativo */
+    t->enabled = 0;               /* off at factory: it is switched on from the dashboard with at least one callsign */
     t->ret_h = 6;
     memcpy(t->ch_fn, map, sizeof(map));
     t->reserved[0] = PDX_TELE_MIG_WIFI;
@@ -60,7 +60,7 @@ bool pdx_tele_load(void)
     if (tmp.base_khz && (tmp.base_khz < PDX_RF_FMIN_KHZ || tmp.base_khz > PDX_RF_FMAX_KHZ)) tmp.base_khz = 0;
     if (tmp.cam_saved_s > 3600) tmp.cam_saved_s = 0;
     tmp.off = tmp.off ? 1 : 0;
-    /* configurazioni salvate prima di WIFI SETUP: il CH19 lasciato libero diventa WIFI SETUP (una volta sola) */
+    /* configurations saved before WIFI SETUP: a CH19 left free becomes WIFI SETUP (only once) */
     if (!(tmp.reserved[0] & PDX_TELE_MIG_WIFI)) {
         if (tmp.ch_fn[19] == PDX_TF_NONE) tmp.ch_fn[19] = PDX_TF_WIFI;
         tmp.reserved[0] |= PDX_TELE_MIG_WIFI;
@@ -157,56 +157,56 @@ const char *pdx_tele_set(const char *key, const char *value)
         if (!strcasecmp(value, "on") || !strcmp(value, "1")) pdx_tele.enabled = 1;
         else if (!strcasecmp(value, "off") || !strcmp(value, "0")) pdx_tele.enabled = 0;
         else return "tele ON/OFF";
-    } else if (!strcasecmp(key, "toff")) {        /* BEACON OFF (dalla pagina si può togliere o rimettere) */
+    } else if (!strcasecmp(key, "toff")) {        /* BEACON OFF (from the page it can be removed or set again) */
         if (!strcasecmp(value, "on") || !strcmp(value, "1")) pdx_tele.off = 1;
         else if (!strcasecmp(value, "off") || !strcmp(value, "0")) pdx_tele.off = 0;
         else return "toff ON/OFF";
     } else if (!strcasecmp(key, "tret")) {
-        if (!idx(value, 0, 168, &i)) return "tret 0..168 ore (0 = mai)";
+        if (!idx(value, 0, 168, &i)) return "tret 0..168 hours (0 = never)";
         pdx_tele.ret_h = (uint8_t)i;
-    } else if (!strcasecmp(key, "tpin")) {       /* "-" = nessun PIN; vuoto dalla pagina = invariato (gestito in web_ui) */
+    } else if (!strcasecmp(key, "tpin")) {       /* "-" = no PIN; empty from the page = unchanged (handled in web_ui) */
         if (!strcmp(value, "-") || !value[0]) { pdx_tele.pin[0] = 0; return NULL; }
         const size_t n = strlen(value);
-        if (n < 4 || n >= sizeof(pdx_tele.pin)) return "tpin da 4 a 8 lettere/cifre (- = nessuno)";
+        if (n < 4 || n >= sizeof(pdx_tele.pin)) return "tpin 4 to 8 letters/digits (- = none)";
         for (size_t k = 0; k < n; k++)
             if (!((value[k] >= 'A' && value[k] <= 'Z') || (value[k] >= 'a' && value[k] <= 'z') || (value[k] >= '0' && value[k] <= '9')))
-                return "tpin da 4 a 8 lettere/cifre (- = nessuno)";
+                return "tpin 4 to 8 letters/digits (- = none)";
         strcpy(pdx_tele.pin, value);
         for (char *p = pdx_tele.pin; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
     } else if (!strncasecmp(key, "tcall", 5)) {
         if (!idx(key + 5, 0, PDX_TELE_CALLS - 1, &i)) return "tcall0..tcall9";
         if (!value[0] || !strcmp(value, "-")) { pdx_tele.calls[i][0] = 0; return NULL; }
         const size_t n = strlen(value);
-        if (n < 3 || n > 15) return "nominativo da 3 a 15 caratteri";
+        if (n < 3 || n > 15) return "callsign 3 to 15 characters";
         for (size_t k = 0; k < n; k++)
             if (!((value[k] >= 'A' && value[k] <= 'Z') || (value[k] >= 'a' && value[k] <= 'z') ||
                   (value[k] >= '0' && value[k] <= '9') || value[k] == '/'))
-                return "nominativo: lettere, cifre e /";
+                return "callsign: letters, digits and /";
         char b[16];
         pdx_tele_base_call(value, b, sizeof(b));
-        if (strlen(b) < 3 || strlen(b) >= sizeof(pdx_tele.calls[i])) return "nominativo base da 3 a 11 caratteri";
+        if (strlen(b) < 3 || strlen(b) >= sizeof(pdx_tele.calls[i])) return "base callsign 3 to 11 characters";
         strcpy(pdx_tele.calls[i], b);
-    } else if (!strncasecmp(key, "tqsy", 4)) {   /* MHz IF, 0 = non impostata */
+    } else if (!strncasecmp(key, "tqsy", 4)) {   /* MHz IF, 0 = not set */
         if (!idx(key + 4, 1, PDX_TELE_QSY, &i)) return "tqsy1..tqsy6";
         char *e;
         const double f = pdx_strtod_dec(value, &e);
-        if (e == value || *e) return "frequenza in MHz (0 = non impostata)";
+        if (e == value || *e) return "frequency in MHz (0 = not set)";
         const uint32_t khz = (uint32_t)(f * 1000.0 + 0.5);
-        if (khz && (khz < PDX_RF_FMIN_KHZ || khz > PDX_RF_FMAX_KHZ)) return "QSY 2300.000..2450.000 MHz (0 = non impostata)";
+        if (khz && (khz < PDX_RF_FMIN_KHZ || khz > PDX_RF_FMAX_KHZ)) return "QSY 2300.000..2450.000 MHz (0 = not set)";
         pdx_tele.qsy_khz[i - 1] = khz;
     } else if (!strncasecmp(key, "tch", 3)) {
         if (!idx(key + 3, 0, PDX_TELE_CH - 1, &i)) return "tch0..tch20";
         int f = 0;
         while (f < PDX_TF_N && strcasecmp(value, FN_ID[f])) f++;
-        if (f == PDX_TF_N) return "funzione: none help resume off qsy qsy1..qsy6 lvldn lvlup srnext status monostd monousr cam safe reboot test";
+        if (f == PDX_TF_N) return "function: none help resume off qsy qsy1..qsy6 lvldn lvlup srnext status monostd monousr cam safe reboot test";
         pdx_tele.ch_fn[i] = (uint8_t)f;
     } else {
-        return "chiavi del telecontrollo: tele toff tret tpin tch0..tch20 tcall0..tcall9 tqsy1..tqsy6";
+        return "remote control keys: tele toff tret tpin tch0..tch20 tcall0..tcall9 tqsy1..tqsy6";
     }
     return NULL;
 }
 
-/* canale abbinato a una funzione (-1 se nessuno): per gli avvisi */
+/* channel mapped to a function (-1 if none): for the warnings */
 static int ch_of(int fn)
 {
     for (int i = 0; i < PDX_TELE_CH; i++) if (pdx_tele.ch_fn[i] == fn) return i;
@@ -217,30 +217,30 @@ void pdx_tele_print(void)
 {
     int ncalls = 0;
     for (int i = 0; i < PDX_TELE_CALLS; i++) if (pdx_tele.calls[i][0]) ncalls++;
-    printf("TELE %s | nominativi autorizzati %d:", pdx_tele.enabled ? "ON" : "OFF", ncalls);
+    printf("TELE %s | authorized callsigns %d:", pdx_tele.enabled ? "ON" : "OFF", ncalls);
     for (int i = 0; i < PDX_TELE_CALLS; i++) if (pdx_tele.calls[i][0]) printf(" %s", pdx_tele.calls[i]);
-    printf(" | ritorno alla frequenza base %s", pdx_tele.ret_h ? "" : "mai");
-    if (pdx_tele.ret_h) printf("dopo %u h", pdx_tele.ret_h);
-    printf(" | PIN %s%s", pdx_tele.pin[0] ? "impostato" : "nessuno", pdx_tele.off ? " | BEACON OFF (solo ascolto)" : "");
-    if (pdx_tele.base_khz) printf(" | QSY attivo, frequenza base %.3f MHz", pdx_tele.base_khz / 1000.0);
+    printf(" | return to base frequency %s", pdx_tele.ret_h ? "" : "never");
+    if (pdx_tele.ret_h) printf("after %u h", pdx_tele.ret_h);
+    printf(" | PIN %s%s", pdx_tele.pin[0] ? "set" : "none", pdx_tele.off ? " | BEACON OFF (listen only)" : "");
+    if (pdx_tele.base_khz) printf(" | QSY active, base frequency %.3f MHz", pdx_tele.base_khz / 1000.0);
     printf("\nTELE QSY:");
     for (int i = 0; i < PDX_TELE_QSY; i++) {
         if (pdx_tele.qsy_khz[i]) printf(" F%d %.3f", i + 1, pdx_tele.qsy_khz[i] / 1000.0);
         else printf(" F%d -", i + 1);
     }
-    printf("\nTELE canali:");
+    printf("\nTELE channels:");
     for (int i = 0; i < PDX_TELE_CH; i++) printf("%s CH%02d %s", i % 7 ? "," : "\n ", i, FN_LABEL[pdx_tele.ch_fn[i]]);
     printf("\n");
     pdx_cfg_t safe;
-    if (pdx_tele_safe_load(&safe)) printf("TELE configurazione sicura: %.3f MHz SR %u kS livello %.1f dB\n",
+    if (pdx_tele_safe_load(&safe)) printf("TELE safe configuration: %.3f MHz SR %u kS level %.1f dB\n",
                                          safe.freq_khz / 1000.0, (unsigned)(pdx_cfg_sr(&safe) / 1000u), pdx_amp_to_level(safe.amp));
-    else printf("TELE configurazione sicura: non salvata (TELESAFE)\n");
-    if (pdx_tele.enabled && !ncalls) printf("ATTENZIONE telecontrollo acceso senza nominativi autorizzati: nessun comando verrà eseguito\n");
+    else printf("TELE safe configuration: not saved (TELESAFE)\n");
+    if (pdx_tele.enabled && !ncalls) printf("WARNING remote control on without authorized callsigns: no command will be executed\n");
     if (ch_of(PDX_TF_OFF) >= 0 && ch_of(PDX_TF_RESUME) < 0)
-        printf("ATTENZIONE c'è BEACON OFF ma nessun canale RESUME: il beacon spento non si potrebbe riaccendere da remoto\n");
+        printf("WARNING there is a BEACON OFF but no RESUME channel: the switched-off beacon could not be switched on again remotely\n");
     bool qsy_fn = false;
     for (int f = PDX_TF_QSY1; f <= PDX_TF_QSY6; f++) if (ch_of(f) >= 0) qsy_fn = true;
-    if (qsy_fn && ch_of(PDX_TF_QSY_MENU) < 0) printf("ATTENZIONE canali QSY F1-F6 senza un canale QSY MENU: non saranno mai validi\n");
+    if (qsy_fn && ch_of(PDX_TF_QSY_MENU) < 0) printf("WARNING QSY channels F1-F6 without a QSY MENU channel: they will never be valid\n");
 }
 
 int pdx_tele_json(char *b, unsigned n)

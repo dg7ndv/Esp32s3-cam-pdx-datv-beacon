@@ -1,9 +1,9 @@
-"""T2b - collaudo del telecontrollo sulla scheda, senza RF (python t2b_board_test.py COM5).
+"""T2b - acceptance test of the remote control on the board, without RF (python t2b_board_test.py COM5).
 
-Per ogni caso: cattura di make_t1_captures.py caricata con RXLOAD, impostazioni del telecontrollo con SET (solo RAM,
-mai SAVE), PARROTDEC [QSY] -> riga TELE, PARROTDUMP -> TS della risposta -> fotogramma PNG (ffmpeg), TELEEXEC ->
-passo seguente (eseguito solo in RAM). Nessuna scrittura in flash, nessuna TX.
-Rapporto e immagini in tools/out/tele_t2b/.
+For each case: capture of make_t1_captures.py loaded with RXLOAD, remote-control settings with SET (RAM only,
+never SAVE), PARROTDEC [QSY] -> TELE line, PARROTDUMP -> TS of the reply -> PNG frame (ffmpeg), TELEEXEC ->
+next step (executed in RAM only). No flash writes, no TX.
+Report and images in tools/out/tele_t2b/.
 """
 import argparse
 import re
@@ -22,22 +22,22 @@ TSCAP = HERE.parent / "ts_capture.py"
 
 BASE = ["tele on", "tcall0 IZ7PDX", "tcall1 -", "tpin -", "tqsy1 2389.5", "tqsy2 2390", "tqsy3 0", "tqsy4 0",
         "tqsy5 0", "tqsy6 0", "toff off", "tch0 help", "tch13 qsy4", "tch20 test"]
-# nome, cattura, impostazioni in più, argomento di PARROTDEC, verdetto atteso nella riga TELE, passo atteso, immagine
+# name, capture, extra settings, PARROTDEC argument, expected verdict in the TELE line, expected step, image
 CASES = [
-    ("help", "ch00_aac32", [], "", "HELP da IZ7PDX: valido", "ascolto 30 s", True),
-    ("status", "ch00_aac32", ["tch0 status"], "", "STATUS da IZ7PDX: valido", "ciclo", True),
-    ("qsymenu", "ch00_aac32", ["tch0 qsy"], "", "QSY MENU da IZ7PDX: valido", "ascolto QSY", True),
-    ("qsy1_nowin", "ch00_aac32", ["tch0 qsy1"], "", "QSY senza menu QSY", "ciclo", True),
-    ("qsy1_win", "ch00_aac32", ["tch0 qsy1"], "QSY", "QSY F1 da IZ7PDX: valido", "ciclo", True),
+    ("help", "ch00_aac32", [], "", "HELP from IZ7PDX: valid", "listen 30 s", True),
+    ("status", "ch00_aac32", ["tch0 status"], "", "STATUS from IZ7PDX: valid", "cycle", True),
+    ("qsymenu", "ch00_aac32", ["tch0 qsy"], "", "QSY MENU from IZ7PDX: valid", "listen QSY", True),
+    ("qsy1_nowin", "ch00_aac32", ["tch0 qsy1"], "", "QSY without QSY menu", "cycle", True),
+    ("qsy1_win", "ch00_aac32", ["tch0 qsy1"], "QSY", "QSY F1 from IZ7PDX: valid", "cycle", True),
     ("off", "ch00_aac32", ["tch0 off"], "", "BEACON OFF da IZ7PDX: valido", "BEACON OFF", True),
-    ("lvlup", "ch00_aac32", ["tch0 lvlup"], "", "LEVEL +3dB da IZ7PDX: valido", "ciclo", False),
-    ("unauth", "ch00_aac32", ["tcall0 -", "tcall1 IK7XYZ"], "", "non autorizzato", "ciclo", True),
-    ("pin", "ch00_aac32", ["tpin ABCD"], "", "PIN assente", "ciclo", False),
-    ("teleoff", "ch00_aac32", ["tele off"], "", "telecontrollo spento", "ciclo", False),
-    ("unassigned", "ch00_aac32", ["tch0 none"], "", "canale senza funzione", "ciclo", False),
-    ("test_ch20", "ch20_mp2", [], "", "TEST da IZ7PDX: valido", "ciclo", True),
-    ("qsy4_unset", "ch13_prog_aac64", [], "QSY", "frequenza non impostata", "ciclo", False),
-    ("none", "none_prog_aac32", [], "", "nessun canale", "ciclo", True),
+    ("lvlup", "ch00_aac32", ["tch0 lvlup"], "", "LEVEL +3dB from IZ7PDX: valid", "cycle", False),
+    ("unauth", "ch00_aac32", ["tcall0 -", "tcall1 IK7XYZ"], "", "not authorized", "cycle", True),
+    ("pin", "ch00_aac32", ["tpin ABCD"], "", "PIN missing", "cycle", False),
+    ("teleoff", "ch00_aac32", ["tele off"], "", "remote control off", "cycle", False),
+    ("unassigned", "ch00_aac32", ["tch0 none"], "", "channel without function", "cycle", False),
+    ("test_ch20", "ch20_mp2", [], "", "TEST from IZ7PDX: valid", "cycle", True),
+    ("qsy4_unset", "ch13_prog_aac64", [], "QSY", "frequency not set", "cycle", False),
+    ("none", "none_prog_aac32", [], "", "no channel", "cycle", True),
     ("wifi", "ch00_aac32", ["tch0 wifi"], "", "WIFI SETUP da IZ7PDX: valido", "WIFI SETUP", True),
 ]
 
@@ -81,9 +81,9 @@ def main():
         if cap != loaded:
             r = subprocess.run([sys.executable, str(RXLOAD), a.port, str(CAPS / f"cap_{cap}.cs8"), "--nodec"],
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
-            if "RXLOAD fine" not in r.stdout or "incompleto" in r.stdout:
+            if "RXLOAD end" not in r.stdout or "incomplete" in r.stdout:
                 fails += 1
-                rep.append(f"ERR {name}: caricamento fallito {r.stdout[-300:]}")
+                rep.append(f"ERR {name}: load failed {r.stdout[-300:]}")
                 print(rep[-1])
                 loaded = None
                 continue
@@ -92,10 +92,10 @@ def main():
         for kv in BASE + extra:
             s, _ = command(p, "SET " + kv, "OK", 5)
             if s is None:
-                print("  SET non riuscito:", kv)
+                print("  SET failed:", kv)
         time.sleep(0.8)
-        p.reset_input_buffer()                       # righe di TELE stampate dai SET
-        s, lines = command(p, ("PARROTDEC " + decarg).strip(), ("TELE CH", "TELE nessun"), 240)
+        p.reset_input_buffer()                       # TELE lines printed by the SETs
+        s, lines = command(p, ("PARROTDEC " + decarg).strip(), ("TELE CH", "TELE no channel"), 240)
         tele = s or "?"
         p.close()
         page = []
@@ -104,19 +104,19 @@ def main():
             subprocess.run([sys.executable, str(TSCAP), a.port, "500", str(ts), "PARROTDUMP"], capture_output=True)
             png = OUT / f"{name}.png"
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(ts), "-frames:v", "1", str(png)], capture_output=True)
-            page = [png.name if png.exists() else "IMMAGINE ASSENTE"]
+            page = [png.name if png.exists() else "IMAGE MISSING"]
         p = open_port(a.port)
-        s2, lines2 = command(p, "TELEEXEC", "TELEEXEC passo", 10)
+        s2, lines2 = command(p, "TELEEXEC", "TELEEXEC next step", 10)
         cfgl = next((x for x in lines2 if x.startswith("CFG SR")), "")
-        exe = next((x for x in lines2 if x.startswith("TELE eseguito")), "")
+        exe = next((x for x in lines2 if x.startswith("TELE executed")), "")
         p.close()
-        nxt = re.search(r"passo seguente: (.*) \(non", s2 or "")
+        nxt = re.search(r"next step: (.*) \(not", s2 or "")
         ok = want_v in tele and nxt is not None and nxt.group(1) == want_next and (not img or page[0].endswith(".png"))
         fails += not ok
-        rep.append(f"{'ok ' if ok else 'ERR'} {name}: {tele}\n    {exe}\n    passo: {nxt.group(1) if nxt else s2}"
-                   f"{'  immagine ' + page[0] if page else ''}\n    {cfgl[:150]}")
+        rep.append(f"{'ok ' if ok else 'ERR'} {name}: {tele}\n    {exe}\n    step: {nxt.group(1) if nxt else s2}"
+                   f"{'  image ' + page[0] if page else ''}\n    {cfgl[:150]}")
         print(rep[-1], flush=True)
-    rep.append(f"\n{'TUTTO OK' if not fails else f'{fails} ERRORI'}")
+    rep.append(f"\n{'ALL OK' if not fails else f'{fails} ERRORS'}")
     (OUT / "report_board.txt").write_text("\n".join(rep) + "\n", encoding="utf-8")
     print(rep[-1])
     sys.exit(1 if fails else 0)

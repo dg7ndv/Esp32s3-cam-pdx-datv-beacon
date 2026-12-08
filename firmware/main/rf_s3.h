@@ -27,10 +27,10 @@ uint32_t pdx_rf_tx_cw(int amp, uint32_t ms, pdx_rf_abort_fn abort_fn);          
 uint32_t pdx_rf_tx_tone(int amp, int32_t offset_hz, uint32_t fs_hz, uint32_t ms, uint32_t mode,
                         pdx_rf_abort_fn abort_fn);   /* tone at LO + offset */
 
-/* QPSK con filtro RRC (roll-off 0.35, 8 simboli), simboli casuali; fs = SR * campioni per simbolo (4..16, ~2 MS/s) */
-/* correzione del quarzo applicata all'ultima sintonia (Hz, frequenza programmata - vera) */
+/* QPSK with RRC filter (roll-off 0.35, 8 symbols), random symbols; fs = SR * samples per symbol (4..16, ~2 MS/s) */
+/* crystal correction applied at the last tuning (Hz, programmed frequency - true) */
 int32_t pdx_rf_xtal_corr_hz(void);
-/* CW: richiamata ogni secondo durante la portante (fuori dalle sezioni critiche), NULL = nulla */
+/* CW: callback every second during the carrier (outside the critical sections), NULL = nothing */
 extern void (*pdx_rf_cw_tick)(uint32_t elapsed_ms);
 #define PDX_RF_SR_MIN 33000u
 #define PDX_RF_SR_MAX 1000000u

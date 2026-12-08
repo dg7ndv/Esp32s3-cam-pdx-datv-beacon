@@ -22,18 +22,18 @@ typedef struct {
     int amp, dci, dcq;
     const char *service, *provider;
     pdx_live_video_t video;
-    const uint8_t *es;                   /* file PDXES001: audio sempre, video con PDX_LV_ES */
-    const uint8_t *bg;                   /* immagine PDXIMG01 per PiP e immagine fissa */
-    int cam_fps, cam_kbps;               /* 0 = automatico (kbit/s dal bitrate del TS) */
-    bool ovl_full;                       /* sovrimpressione con QRZ e frequenza (altrimenti solo la fascia in basso) */
-    const char *telem;                   /* riga di telemetria (NULL = nessuna), preparata prima della TX */
-    uint64_t freq_khz;                   /* frequenza finale in aria, per la sovrimpressione */
-    const char *locator;                 /* QTH locator in sovrimpressione (NULL o "" = nessuno) */
-    const char *qrk1, *qrk2, *qrk3, *qrk4;   /* Parrot: "QSO <QRZ>" e dati del QRK, su una fascia (NULL = niente) */
-    int16_t pip_x;                       /* Parrot: x del riquadro del ricevuto (0 = nessuno): testi e barra si fermano prima */
-    const char *cmd1, *cmd2;             /* telecontrollo: righe del comando in giallo in basso (NULL o "" = niente) */
-    const char (*page)[41];              /* telecontrollo: monoscopio a pagina (HELP, QSY, STATUS, TEST); '!' = evidenziata */
-    int page_n;                          /* righe della pagina (0 = risposta normale) */
+    const uint8_t *es;                   /* PDXES001 file: audio always, video with PDX_LV_ES */
+    const uint8_t *bg;                   /* PDXIMG01 image for PiP and still image */
+    int cam_fps, cam_kbps;               /* 0 = automatic (kbit/s from the TS bitrate) */
+    bool ovl_full;                       /* overlay with callsign and frequency (otherwise only the band at the bottom) */
+    const char *telem;                   /* telemetry line (NULL = none), prepared before the TX */
+    uint64_t freq_khz;                   /* final frequency on air, for the overlay */
+    const char *locator;                 /* QTH locator in the overlay (NULL or "" = none) */
+    const char *qrk1, *qrk2, *qrk3, *qrk4;   /* Parrot: "QSO <CALL>" and QRK data, on a band (NULL = nothing) */
+    int16_t pip_x;                       /* Parrot: x of the received-image box (0 = none): texts and bar stop before it */
+    const char *cmd1, *cmd2;             /* remote control: command lines in yellow at the bottom (NULL or "" = nothing) */
+    const char (*page)[41];              /* remote control: test card as a page (HELP, QSY, STATUS, TEST); '!' = highlighted */
+    int page_n;                          /* lines of the page (0 = normal reply) */
 } pdx_live_cfg_t;
 
 const char *pdx_live_video_name(pdx_live_video_t v);

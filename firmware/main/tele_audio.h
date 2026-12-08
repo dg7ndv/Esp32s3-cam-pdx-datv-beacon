@@ -1,7 +1,7 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Telecontrollo T1: dall'audio del TS ricevuto dal Parrot al canale CH00-CH20.
- * PAT/PMT -> PID audio (AAC ADTS 0x0F, MPEG audio 0x03/0x04) -> PES integri -> esp_audio_codec -> PCM ->
- * decimatore e riconoscitore di subtone_det.c sul tratto continuo di audio più lungo. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Remote control T1: from the audio of the TS received from the Parrot to channel CH00-CH20.
+ * PAT/PMT -> audio PID (AAC ADTS 0x0F, MPEG audio 0x03/0x04) -> intact PES -> esp_audio_codec -> PCM ->
+ * decimator and recognizer of subtone_det.c on the longest continuous audio segment. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -10,19 +10,19 @@
 
 typedef struct {
     uint16_t pmt_pid, audio_pid;
-    uint8_t stream_type;                /* 0 = nessun audio nel TS */
-    const char *codec;                  /* "AAC", "MPEG", "LATM (non gestito)", "-" */
-    uint32_t pes_ok, pes_lost;          /* PES audio decodificati / scartati (pacchetti persi o errati) */
-    uint32_t frames_ok, frames_bad;     /* frame audio decodificati / rifiutati dal decodificatore */
-    uint32_t segments;                  /* tratti continui di audio */
+    uint8_t stream_type;                /* 0 = no audio in the TS */
+    const char *codec;                  /* "AAC", "MPEG", "LATM (unsupported)", "-" */
+    uint32_t pes_ok, pes_lost;          /* audio PES decoded / discarded (lost or bad packets) */
+    uint32_t frames_ok, frames_bad;     /* audio frames decoded / rejected by the decoder */
+    uint32_t segments;                  /* continuous audio segments */
     uint32_t fs, channels, bitrate;
-    float best_s, total_s;              /* audio del tratto analizzato / di tutti i tratti */
-    uint32_t ms;                        /* tempo dell'intera analisi */
-    st_result_t res;                    /* esito del riconoscitore sul tratto più lungo */
-    const char *error;                  /* NULL se l'analisi è arrivata al riconoscitore */
+    float best_s, total_s;              /* audio of the analyzed segment / of all segments */
+    uint32_t ms;                        /* time of the whole analysis */
+    st_result_t res;                    /* recognizer result on the longest segment */
+    const char *error;                  /* NULL if the analysis reached the recognizer */
 } tele_report_t;
 
-/* ts: np pacchetti da 188 byte; ok: esito del CRC di ciascuno (0 = errato), può essere NULL */
+/* ts: np packets of 188 bytes; ok: CRC result of each (0 = bad), may be NULL */
 bool tele_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, tele_report_t *rep);
-/* una riga leggibile con l'esito (per la seriale e il registro) */
+/* one readable line with the result (for the serial port and the log) */
 void tele_report_line(const tele_report_t *r, char *out, unsigned n);

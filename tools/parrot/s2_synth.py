@@ -38,10 +38,10 @@ def rrc_H(f: np.ndarray, sr: float, beta: float = 0.35) -> np.ndarray:
 
 def make_ts(call: str, provider: str, bitrate: float, seconds: float, codec: str, path: Path, keyint: int = 25,
             audio: str | None = None, acodec: str = "aac", abitrate: int = 32) -> None:
-    """audio: file da usare come audio (ripetuto) al posto del tono a 800 Hz; acodec aac | mp2 (T1 telecontrollo)"""
+    """audio: file to use as audio (repeated) instead of the 800 Hz tone; acodec aac | mp2 (T1 remote control)"""
     ff = shutil.which("ffmpeg")
     if not ff:
-        raise SystemExit("ffmpeg non trovato")
+        raise SystemExit("ffmpeg not found")
     video_k = max(60, int(bitrate * 0.72 / 1000) - abitrate)
     font = "C\\:/Windows/Fonts/arialbd.ttf"
     vf = (f"drawtext=fontfile='{font}':text='{call}':fontcolor=white:fontsize=64:box=1:boxcolor=black@0.6:"
@@ -147,10 +147,10 @@ def main():
                    help="seconds of signal discarded at the beginning: the capture starts in the middle of a frame and of a GOP")
     p.add_argument("--keyint", type=int, default=25, help="distance between two key pictures, frames (25 = 1 s)")
     p.add_argument("--burst", action="append", default=[],
-                   help="raffica di disturbo t:durata:dB (secondi dall'inizio del segnale; dB sopra il segnale), ripetibile")
-    p.add_argument("--audio", help="file audio del TS (es. toni del telecontrollo), ripetuto; senza: tono 800 Hz")
+                   help="interference burst t:duration:dB (seconds from the start of the signal; dB above the signal), repeatable")
+    p.add_argument("--audio", help="audio file of the TS (e.g. remote-control tones), repeated; without: 800 Hz tone")
     p.add_argument("--acodec", choices=["aac", "mp2"], default="aac")
-    p.add_argument("--abitrate", type=int, default=32, help="kbit/s dell'audio")
+    p.add_argument("--abitrate", type=int, default=32, help="audio kbit/s")
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--keep-ts", help="save the source TS")
     a = p.parse_args()

@@ -15,13 +15,13 @@
 
 #if CONFIG_PDX_BOARD_XIAO_S3
 #define MONO 1
-#define RES_HZ   1000000u            /* LED a un colore: 1 us per tick, mezzo simbolo fino a 32 ms */
+#define RES_HZ   1000000u            /* single-colour LED: 1 us per tick, half symbol up to 32 ms */
 #else
 #define MONO 0
-#define RES_HZ   2500000u            /* 0,4 us per tick: WS2812 bit 0 = 1+2 tick, bit 1 = 2+1 tick (valori nominali) */
+#define RES_HZ   2500000u            /* 0.4 us per tick: WS2812 bit 0 = 1+2 ticks, bit 1 = 2+1 ticks (nominal values) */
 #endif
-#define MEM_SYM  96u                 /* due blocchi da 48 simboli: tutta la sequenza del lampeggio */
-#define LOW_MAX  32767u              /* durata massima di metà simbolo, in tick */
+#define MEM_SYM  96u                 /* two blocks of 48 symbols: the whole blink sequence */
+#define LOW_MAX  32767u              /* maximum duration of half a symbol, in ticks */
 
 static rmt_channel_handle_t chan;
 static rmt_encoder_handle_t enc;
@@ -39,7 +39,7 @@ void pdx_led_init(void)
     if (chan) return;
     const rmt_tx_channel_config_t cc = {
         .gpio_num = PDX_LED_GPIO, .clk_src = RMT_CLK_SRC_DEFAULT, .resolution_hz = RES_HZ,
-        .mem_block_symbols = MEM_SYM, .trans_queue_depth = 2, .flags.invert_out = MONO,   /* XIAO: acceso a 0 */
+        .mem_block_symbols = MEM_SYM, .trans_queue_depth = 2, .flags.invert_out = MONO,   /* XIAO: on at 0 */
     };
     const rmt_copy_encoder_config_t ec = {};
     if (rmt_new_tx_channel(&cc, &chan) != ESP_OK || rmt_new_copy_encoder(&ec, &enc) != ESP_OK ||
@@ -101,7 +101,7 @@ static void send(unsigned n, bool loop)
 }
 
 #if MONO
-/* livello fisso per "ticks", a pezzi da 2 x 32767 (come put_low) */
+/* fixed level for "ticks", in pieces of 2 x 32767 (like put_low) */
 static unsigned put_level(unsigned n, unsigned lvl, uint32_t ticks)
 {
     while (ticks && n < MEM_SYM) {
@@ -114,11 +114,11 @@ static unsigned put_level(unsigned n, unsigned lvl, uint32_t ticks)
     return n;
 }
 
-/* ciclo acceso on_ms / spento off_ms (off_ms = 0: fisso); colore nero o modo spento = LED spento, minimo = lampi da 20 ms
- * con lo stesso ritmo */
+/* cycle on on_ms / off off_ms (off_ms = 0: steady); black colour or off mode = LED off, minimum = 20 ms flashes
+ * with the same rhythm */
 static void show_mono(uint8_t r, uint8_t g, uint8_t b, uint32_t on_ms, uint32_t off_ms)
 {
-    const uint32_t period = off_ms ? on_ms + off_ms : 300;  /* fisso: nel modo minimo lampi da 20 ms ogni 0,3 s */
+    const uint32_t period = off_ms ? on_ms + off_ms : 300;  /* steady: in minimum mode 20 ms flashes every 0.3 s */
     uint32_t on = led_mode != PDX_LED_OFF && (r | g | b) ? on_ms : 0;
     if (!off_ms && on) on = period;
     if (led_mode == PDX_LED_MIN && on > 20) on = 20;
@@ -131,7 +131,7 @@ static void show_mono(uint8_t r, uint8_t g, uint8_t b, uint32_t on_ms, uint32_t 
 static void show_fixed(void)
 {
 #if MONO
-    /* attesa (giallo): un lampo breve ogni 2 s; gli altri colori fissi (RX verde): acceso */
+    /* wait (yellow): one short flash every 2 s; the other colours steady (RX green): on */
     if (last_rgb[0] == 77 && last_rgb[1] == 60) show_mono(1, 1, 1, 60, 1940);
     else show_mono(last_rgb[0], last_rgb[1], last_rgb[2], 300, 0);
     return;

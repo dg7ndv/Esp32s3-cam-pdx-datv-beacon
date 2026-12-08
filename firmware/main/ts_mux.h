@@ -33,10 +33,10 @@ typedef struct {
     bool active;
 } pdx_es_cursor_t;
 
-#define PDX_VQ_LEN 4                     /* fotogrammi in coda (modo camera) */
-#define PDX_MUX_ABUF 1024                /* byte massimi di un PES audio */
-#define PDX_MUX_AGROUP 8                 /* frame AAC massimi in un PES audio (8 x 21,3 ms) */
-/* intervalli delle tabelle (s): normale / TS sotto 150 kbit/s */
+#define PDX_VQ_LEN 4                     /* frames in the queue (camera mode) */
+#define PDX_MUX_ABUF 1024                /* maximum bytes of an audio PES */
+#define PDX_MUX_AGROUP 8                 /* maximum AAC frames in an audio PES (8 x 21.3 ms) */
+/* table intervals (s): normal / TS below 150 kbit/s */
 #define PDX_MUX_PSI_S 0.25
 #define PDX_MUX_PSI_LOW_S 0.5
 #define PDX_MUX_PCR_S 0.08
@@ -49,14 +49,14 @@ typedef struct {
 } pdx_vq_entry_t;
 
 typedef struct {
-    double rate;                         /* bit/s del TS */
-    uint8_t vtype;                       /* stream_type del video nel PMT: 0x24 H.265, 0x1B H.264 */
-    uint16_t vpid;                       /* PID del video: diverso per codec, così il ricevitore crea un decoder nuovo */
-    uint8_t pmt_ver;                     /* versione del PMT: cambia a ogni segmento */
-    uint64_t t0_90k;                     /* tempo del primo pacchetto: prosegue da un segmento all'altro */
-    bool vqueue;                         /* video dalla coda (camera) invece che dal file ES */
-    bool no_audio;                       /* TS senza audio (PMT con il solo video): SR sotto 100 kS */
-    bool lowrate;                        /* TS sotto 150 kbit/s: PAT/PMT ogni 0,5 s e PCR ogni 100 ms */
+    double rate;                         /* bit/s of the TS */
+    uint8_t vtype;                       /* video stream_type in the PMT: 0x24 H.265, 0x1B H.264 */
+    uint16_t vpid;                       /* video PID: different per codec, so the receiver creates a new decoder */
+    uint8_t pmt_ver;                     /* PMT version: changes at every segment */
+    uint64_t t0_90k;                     /* time of the first packet: continues from one segment to the next */
+    bool vqueue;                         /* video from the queue (camera) instead of the ES file */
+    bool no_audio;                       /* TS without audio (PMT with video only): SR below 100 kS */
+    bool lowrate;                        /* TS below 150 kbit/s: PAT/PMT every 0.5 s and PCR every 100 ms */
     pdx_vq_entry_t vq[PDX_VQ_LEN];
     volatile uint32_t vq_r, vq_w;
     bool vq_sending;
@@ -68,21 +68,21 @@ typedef struct {
     char service[24], provider[40];
     const pdx_es_header_t *es;
     pdx_es_cursor_t v, a;
-    uint32_t late;                       /* PES iniziati dopo il loro tempo di decodifica */
-    uint8_t abuf[PDX_MUX_ABUF];          /* più frame AAC consecutivi in un solo PES (meno riempimento) */
+    uint32_t late;                       /* PES started after their decode time */
+    uint8_t abuf[PDX_MUX_ABUF];          /* several consecutive AAC frames in a single PES (less padding) */
     uint32_t stats_null, stats_video, stats_audio;
 } pdx_mux_t;
 
-/* apre il file ES mappato (audio dal file, se non tolto con no_audio dopo l'apertura; video dal file oppure, con vqueue,
- * dalla coda); NULL se riuscito */
+/* opens the mapped ES file (audio from the file, unless removed with no_audio after opening; video from the file or, with vqueue,
+ * from the queue); NULL if successful */
 const char *pdx_mux_init(pdx_mux_t *m, const uint8_t *es_file, double rate, const char *service, const char *provider,
                          bool vqueue);
-uint64_t pdx_mux_now_90k(const pdx_mux_t *m);           /* tempo del multiplexer (pacchetti emessi) */
-bool pdx_mux_vq_space(const pdx_mux_t *m);              /* c'è posto per un fotogramma nella coda */
-pdx_vq_entry_t *pdx_mux_vq_slot(pdx_mux_t *m);          /* posto libero: il chiamante riempie buf, len, pts */
-void pdx_mux_vq_commit(pdx_mux_t *m);                   /* mette in coda il fotogramma del posto libero */
-void pdx_mux_next(pdx_mux_t *m, uint8_t pkt[188]);      /* prossimo pacchetto da 188 byte */
-void pdx_mux_before_reboot(void);                       /* il tempo del flusso prosegue dopo il riavvio (RTC) */
-/* bit/s che il multiplexer userà davvero per il file ES (pacchetti interi di video e audio raggruppato, PAT/PMT, PCR,
- * SDT) a un TS di rate bit/s: deve restare sotto il rate, altrimenti il video arriva dopo il suo PTS */
+uint64_t pdx_mux_now_90k(const pdx_mux_t *m);           /* multiplexer time (packets emitted) */
+bool pdx_mux_vq_space(const pdx_mux_t *m);              /* there is room for a frame in the queue */
+pdx_vq_entry_t *pdx_mux_vq_slot(pdx_mux_t *m);          /* free slot: the caller fills buf, len, pts */
+void pdx_mux_vq_commit(pdx_mux_t *m);                   /* queues the frame of the free slot */
+void pdx_mux_next(pdx_mux_t *m, uint8_t pkt[188]);      /* next 188-byte packet */
+void pdx_mux_before_reboot(void);                       /* the stream time continues after the restart (RTC) */
+/* bit/s that the multiplexer will really use for the ES file (whole packets of video and grouped audio, PAT/PMT, PCR,
+ * SDT) at a TS of rate bit/s: it must stay below the rate, otherwise the video arrives after its PTS */
 double pdx_mux_need_bps(const uint8_t *es_file, bool with_video, bool with_audio, double rate);

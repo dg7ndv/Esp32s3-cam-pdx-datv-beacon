@@ -31,7 +31,7 @@ typedef struct {
     /* live video */
     const pdx_live_cfg_t *cfg;
     int fps, kbps;
-    bool no_audio;                       /* immagine fissa a SR basso: TS senza audio */
+    bool no_audio;                       /* still image at low SR: TS without audio */
     uint8_t *vbuf[PDX_VQ_LEN];
     uint32_t cam_frames, cam_dropped, cam_enc_max_us, cam_enc_sum_us, cam_bytes;
     const char *cam_err;
@@ -50,22 +50,22 @@ static void live_overlay(uint8_t *yuyv, int w, int h, void *ctx)
     live_t *L = ctx;
     char s[48];
     if (L->cfg->page_n > 0) {
-        /* telecontrollo: pagina di testo su fondo scuro, righe da 16 px; le righe con '!' su fascia gialla */
+        /* remote control: text page on a dark background, 16 px lines; lines with '!' on a yellow band */
         pdx_ovl_box50(yuyv, w, h, 0, 0, w, h, 16, 128, 128);
         for (int i = 0; i < L->cfg->page_n && i < 11; i++) {
             const char *ln = L->cfg->page[i];
-            const int y = 2 + i * 16 + (i >= 2 ? 4 : 0);       /* intestazione e QRK separati dalla tabella */
+            const int y = 2 + i * 16 + (i >= 2 ? 4 : 0);       /* header and QRK separated from the table */
             if (ln[0] == '!') pdx_ovl_text_band(yuyv, w, h, 0, y, w, ln + 1, 210, 16, 146);
             else pdx_ovl_text(yuyv, w, h, 4, y, ln, 1);
         }
-        /* barra dei fotogrammi in fondo, sottile */
+        /* frame bar at the bottom, thin */
         const int x = 6 + (int)((L->cam_frames * 12u) % (unsigned)(w - 24));
         pdx_ovl_box(yuyv, w, h, 0, h - 4, w, 4, 16, 128, 128);
         pdx_ovl_box(yuyv, w, h, x, h - 4, 12, 4, 210, 16, 146);
         return;
     }
-    const uint32_t t = (uint32_t)((pdx_mux_now_90k(&L->mux) - L->mux.t0_90k) / 90000u);   /* dall'inizio del segmento */
-    const bool reply = L->cfg->qrk1 && L->cfg->qrk1[0];       /* Parrot: risposta a chi è stato ricevuto */
+    const uint32_t t = (uint32_t)((pdx_mux_now_90k(&L->mux) - L->mux.t0_90k) / 90000u);   /* from the start of the segment */
+    const bool reply = L->cfg->qrk1 && L->cfg->qrk1[0];       /* Parrot: reply to the station that was received */
     if (L->cfg->ovl_full) {
         pdx_ovl_text(yuyv, w, h, 6, 4, L->cfg->service, 2);
         const char *loc = L->cfg->locator && L->cfg->locator[0] ? L->cfg->locator : NULL;
@@ -90,7 +90,7 @@ static void live_overlay(uint8_t *yuyv, int w, int h, void *ctx)
         if (L->cfg->qrk4) pdx_ovl_text(yuyv, w, h, 8, 124, L->cfg->qrk4, 1);
     }
     if (L->cfg->cmd1 && L->cfg->cmd1[0]) {
-        /* telecontrollo: il comando in evidenza sotto la fascia del QRK, al posto del contatore */
+        /* remote control: the command highlighted under the QRK band, instead of the counter */
         pdx_ovl_text_band(yuyv, w, h, 0, 144, w, L->cfg->cmd1, 210, 16, 146);
         if (L->cfg->cmd2 && L->cfg->cmd2[0]) pdx_ovl_text_band(yuyv, w, h, 0, 161, w, L->cfg->cmd2, 210, 16, 146);
         return;
@@ -118,7 +118,7 @@ static bool video_step(live_t *L)
                                             &tc, &te);
     if (!len) { L->cam_dropped++; return false; }
     e->len = len;
-    /* TS lento: un'immagine I occupa più di 1 s di TS, il PTS va più avanti (3 s) */
+    /* slow TS: an I picture takes more than 1 s of TS, the PTS goes further ahead (3 s) */
     e->pts = pdx_mux_now_90k(&L->mux) + (L->no_audio ? 3u * CAM_DELAY_90K : CAM_DELAY_90K);
     pdx_mux_vq_commit(&L->mux);
     L->cam_frames++;
@@ -128,35 +128,35 @@ static bool video_step(live_t *L)
     return true;
 }
 
-/* controlli comuni a TX e diagnosi: sorgenti presenti, bitrate compatibile, parametri dell'encoder */
+/* checks common to TX and diagnosis: sources present, compatible bitrate, encoder parameters */
 static const char *prepare(live_t *L, const pdx_live_cfg_t *c, double rate)
 {
-    if (!c->es) return "file ES (audio) assente";
-    if (c->video >= PDX_LV_PIP && !c->bg) return "immagine di sfondo assente";
+    if (!c->es) return "ES (audio) file absent";
+    if (c->video >= PDX_LV_PIP && !c->bg) return "background image absent";
     static char msg[120];
-    /* immagine fissa (Parrot, barre dal vivo) a SR sotto 100 kS: senza audio, 2 fps, PSI e PCR più radi (ts_mux) */
+    /* still image (Parrot, live bars) at SR below 100 kS: no audio, 2 fps, sparser PSI and PCR (ts_mux) */
     L->no_audio = c->video == PDX_LV_IMG && !c->cam_kbps && rate < 150000.0;
-    /* occupazione vera del TS (pacchetti interi, tabelle comprese): oltre il 100% il video arriva sempre più tardi
-     * rispetto al suo PTS e i ricevitori dal vivo si fermano fino all'immagine I seguente (blocchi di ~2 s, 30/11/2026);
-     * sopra il 95% le immagini I grandi possono arrivare in ritardo: solo avviso */
+    /* true TS occupancy (whole packets, tables included): above 100% the video arrives later and later
+     * than its PTS and live receivers stop until the next I picture (blocks of ~2 s, 30/11/2026);
+     * above 95% large I pictures may arrive late: warning only */
     double need = pdx_mux_need_bps(c->es, !live_video(c), !L->no_audio, rate);
     if (!live_video(c) && need > rate) {
-        snprintf(msg, sizeof(msg), "il file ES richiede %.0f kbit/s di TS, con questo SR e FEC ce ne sono %.0f: "
-                 "crearlo per uno SR più basso", need / 1000.0, rate / 1000.0);
+        snprintf(msg, sizeof(msg), "the ES file needs %.0f kbit/s of TS, with this SR and FEC there are %.0f: "
+                 "create it for a lower SR", need / 1000.0, rate / 1000.0);
         return msg;
     }
     if (!live_video(c) && need > rate * 0.95)
-        printf("AVVISO monoscopio al %.0f%% del TS: possibili blocchi del video in ricezione\n", need * 100.0 / rate);
+        printf("WARNING test card at %.0f%% of the TS: possible video freezes in reception\n", need * 100.0 / rate);
     L->cfg = c;
     if (live_video(c)) {
         L->fps = c->cam_fps ? c->cam_fps : L->no_audio ? 2 : 6;
-        /* ciò che resta dopo audio e tabelle (need le comprende), meno il riempimento dell'ultimo pacchetto di ogni
-         * fotogramma e un margine per le immagini I più grandi */
+        /* what remains after audio and tables (need includes them), minus the padding of the last packet of each
+         * frame and a margin for the larger I pictures */
         int k = c->cam_kbps ? c->cam_kbps
                             : L->no_audio ? (int)((rate - 25000.0) * 0.6 / 1000.0)
                                           : (int)((rate - need - 10000.0) * 0.75 / 1000.0);
         L->kbps = k > 300 ? 300 : k;
-        if (L->kbps < (L->no_audio ? 12 : 60)) return "bitrate troppo basso per il video dal vivo";
+        if (L->kbps < (L->no_audio ? 12 : 60)) return "bitrate too low for live video";
         for (int i = 0; i < PDX_VQ_LEN; i++)
             if (!(L->vbuf[i] = heap_caps_malloc(VBUF_CAP, MALLOC_CAP_SPIRAM))) return "memory";
     }
@@ -343,7 +343,7 @@ static void dump_task(void *arg)
             printf("\n");
         }
     }
-    pdx_cam_live_release();                 /* encoder creato su questo core: liberato qui */
+    pdx_cam_live_release();                 /* encoder created on this core: freed here */
     j->done = true;
     vTaskDeleteWithCaps(NULL);
 }

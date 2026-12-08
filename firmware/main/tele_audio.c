@@ -1,5 +1,5 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Telecontrollo T1: audio del TS ricevuto -> canale. Vedi tele_audio.h. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Remote control T1: audio of the received TS -> channel. See tele_audio.h. */
 #include "tele_audio.h"
 
 #include <stdio.h>
@@ -18,7 +18,7 @@
 
 static uint16_t pid_of(const uint8_t *p) { return (uint16_t)(((p[1] & 0x1F) << 8) | p[2]); }
 
-/* inizio del payload nel pacchetto (salta l'adaptation field); -1 se non c'è payload */
+/* start of the payload in the packet (skips the adaptation field); -1 if there is no payload */
 static int payload_off(const uint8_t *p)
 {
     const uint8_t afc = (p[3] >> 4) & 3;
@@ -30,7 +30,7 @@ static int payload_off(const uint8_t *p)
 
 static bool good(const uint8_t *ok, uint32_t i) { return !ok || ok[i] != 0; }
 
-/* sezione PSI (PAT o PMT) che comincia in questo pacchetto (deve stare tutta nel pacchetto: vero per PAT/PMT DATV) */
+/* PSI section (PAT or PMT) starting in this packet (must fit entirely in the packet: true for DATV PAT/PMT) */
 static const uint8_t *section(const uint8_t *p, int *len)
 {
     if (p[0] != 0x47 || !(p[1] & 0x40)) return NULL;
@@ -68,17 +68,17 @@ static bool find_audio(const uint8_t *ts, const uint8_t *ok, uint32_t np, tele_r
             if (st == 0x0F || st == 0x03 || st == 0x04 || st == 0x11) {
                 r->stream_type = st;
                 r->audio_pid = pid;
-                r->codec = st == 0x0F ? "AAC" : st == 0x11 ? "LATM (non gestito)" : "MPEG";
+                r->codec = st == 0x0F ? "AAC" : st == 0x11 ? "LATM (unsupported)" : "MPEG";
                 return true;
             }
             k += 5 + (((s[k + 3] & 0x0F) << 8) | s[k + 4]);
         }
-        return true;                                         /* PMT letta: nessun audio */
+        return true;                                         /* PMT read: no audio */
     }
     return false;
 }
 
-/* ------------------------------------------------------------------------------------------------ decodifica */
+/* ------------------------------------------------------------------------------------------------ decoding */
 
 typedef struct {
     tele_report_t *r;
@@ -109,7 +109,7 @@ static void pes_decode(ctx_t *c, uint8_t *es, uint32_t n)
         if (e != ESP_AUDIO_ERR_OK || raw.consumed == 0) {
             c->r->frames_bad++;
             if (e == ESP_AUDIO_ERR_DATA_LACK) break;
-            off += raw.consumed ? raw.consumed : 1;          /* risincronizzazione */
+            off += raw.consumed ? raw.consumed : 1;          /* resynchronization */
             continue;
         }
         off += raw.consumed;
@@ -136,9 +136,9 @@ bool tele_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, tele_report
     r->codec = "-";
     r->res.channel = -1;
     r->res.reason = "-";
-    if (!find_audio(ts, ok, np, r)) { r->error = "PAT/PMT non trovate"; goto out; }
-    if (!r->stream_type) { r->error = "nessun audio nel TS"; goto out; }
-    if (r->stream_type == 0x11) { r->error = "audio AAC LATM non gestito"; goto out; }
+    if (!find_audio(ts, ok, np, r)) { r->error = "PAT/PMT not found"; goto out; }
+    if (!r->stream_type) { r->error = "no audio in the TS"; goto out; }
+    if (r->stream_type == 0x11) { r->error = "AAC LATM audio not supported"; goto out; }
 
     ctx_t c = {.r = r, .aac = r->stream_type == 0x0F};
     uint8_t *pes = heap_caps_malloc(PES_MAX, MALLOC_CAP_SPIRAM);
@@ -156,10 +156,10 @@ bool tele_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, tele_report
         }
     }
     if (e != ESP_AUDIO_ERR_OK) {
-        r->error = "memoria o decodificatore audio non disponibili";
+        r->error = "memory or audio decoder not available";
     } else {
-        uint32_t n = 0;                                      /* byte del PES in costruzione */
-        bool have = false;                                   /* PES aperto e integro finora */
+        uint32_t n = 0;                                      /* bytes of the PES being built */
+        bool have = false;                                   /* PES open and intact so far */
         int cc = -1;
         for (uint32_t i = 0; i < np; i++) {
             const uint8_t *p = ts + 188u * i;
@@ -168,13 +168,13 @@ bool tele_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, tele_report
             const int ncc = p[3] & 0x0F;
             const bool lost = !good(ok, i) || (cc >= 0 && po >= 0 && ncc != ((cc + 1) & 0x0F));
             if (po >= 0) cc = ncc;
-            if (lost) {                                      /* PES corrente perso: buco nell'audio */
+            if (lost) {                                      /* current PES lost: gap in the audio */
                 if (have) { r->pes_lost++; have = false; }
                 seg_close(&c);
                 if (!good(ok, i)) { cc = -1; continue; }
             }
             if (po < 0) continue;
-            if (p[1] & 0x40) {                               /* inizio di un nuovo PES: chiude il precedente */
+            if (p[1] & 0x40) {                               /* start of a new PES: closes the previous one */
                 if (have && n > 0) {
                     const uint32_t hl = 9u + pes[8];
                     if (n > hl && pes[0] == 0 && pes[1] == 0 && pes[2] == 1) { pes_decode(&c, pes + hl, n - hl); r->pes_ok++; }
@@ -189,7 +189,7 @@ bool tele_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, tele_report
             memcpy(pes + n, p + po, k);
             n += k;
         }
-        if (have && n > 9u) {                                /* ultimo PES: solo se completo secondo la sua lunghezza */
+        if (have && n > 9u) {                                /* last PES: only if complete according to its length */
             const uint32_t plen = ((uint32_t)pes[4] << 8) | pes[5];
             const uint32_t hl = 9u + pes[8];
             if (plen && n >= plen + 6u && plen + 6u > hl) { pes_decode(&c, pes + hl, plen + 6u - hl); r->pes_ok++; }
@@ -200,7 +200,7 @@ bool tele_from_ts(const uint8_t *ts, const uint8_t *ok, uint32_t np, tele_report
             r->best_s = c.best->nlow / c.best->fs_low;
             st_detect(c.best->low, c.best->nlow, c.best->fs_low, &r->res);
         } else {
-            r->error = "nessun frame audio decodificato";
+            r->error = "no audio frame decoded";
         }
     }
     free(pes);
@@ -215,11 +215,11 @@ out:
 void tele_report_line(const tele_report_t *r, char *out, unsigned n)
 {
     if (r->error) {
-        snprintf(out, n, "TONI nessun esito: %s (audio %s PID 0x%03X)", r->error, r->codec, r->audio_pid);
+        snprintf(out, n, "TONI no result: %s (audio %s PID 0x%03X)", r->error, r->codec, r->audio_pid);
         return;
     }
     const st_result_t *s = &r->res;
-    char ch[24] = "nessun canale";
+    char ch[24] = "no channel";
     float sa = 0, sb = 0, la = 0, lb = 0;
     if (s->channel >= 0) {
         int a, b;
@@ -227,12 +227,12 @@ void tele_report_line(const tele_report_t *r, char *out, unsigned n)
         snprintf(ch, sizeof(ch), "CH%02d", s->channel);
         sa = s->snr_db[a]; sb = s->snr_db[b]; la = s->level_dbfs[a]; lb = s->level_dbfs[b];
     }
-    int w = snprintf(out, n, "TONI %s (%s) | audio %s %u Hz %u can., PES %u ok %u persi, frame %u ok %u errati, "
-                     "%u tratti, analizzati %.2f s su %.2f s, %u ms",
+    int w = snprintf(out, n, "TONI %s (%s) | audio %s %u Hz %u ch., PES %u ok %u lost, frame %u ok %u bad, "
+                     "%u segments, analyzed %.2f s of %.2f s, %u ms",
                      ch, s->reason, r->codec, (unsigned)r->fs, (unsigned)r->channels, (unsigned)r->pes_ok,
                      (unsigned)r->pes_lost, (unsigned)r->frames_ok, (unsigned)r->frames_bad, (unsigned)r->segments,
                      (double)r->best_s, (double)r->total_s, (unsigned)r->ms);
     if (s->channel >= 0 && w > 0 && (unsigned)w < n)
-        snprintf(out + w, n - w, " | S/N %.0f/%.0f dB livelli %.1f/%.1f dBFS metà %.0f/%.0f dB", (double)sa,
+        snprintf(out + w, n - w, " | S/N %.0f/%.0f dB levels %.1f/%.1f dBFS half %.0f/%.0f dB", (double)sa,
                  (double)sb, (double)la, (double)lb, (double)s->half_db[0], (double)s->half_db[1]);
 }

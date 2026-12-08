@@ -1,5 +1,5 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Sequencer della stazione: vedi station_seq.h. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Station sequencer: see station_seq.h. */
 #include "station_seq.h"
 
 #include <stdio.h>
@@ -20,10 +20,10 @@
 #define NVS_KEY "seq"
 
 #if CONFIG_PDX_BOARD_XIAO_S3
-/* XIAO ESP32S3: D0 D1 D3 D4 D5 (GPIO3 = D2 è un pin di avvio) [DA VERIFICARE sulla scheda] */
+/* XIAO ESP32S3: D0 D1 D3 D4 D5 (GPIO3 = D2 is a strapping pin) [TO BE VERIFIED on the board] */
 static const gpio_num_t PIN[PDX_SEQ_N] = {GPIO_NUM_1, GPIO_NUM_2, GPIO_NUM_4, GPIO_NUM_5, GPIO_NUM_6};
 #else
-/* ESP32-S3-CAM (GOOUUU V1.5): connettore destro, liberi, non di avvio; GND in fondo allo stesso connettore */
+/* ESP32-S3-CAM (GOOUUU V1.5): right-hand connector, free, not strapping pins; GND at the end of the same connector */
 static const gpio_num_t PIN[PDX_SEQ_N] = {GPIO_NUM_1, GPIO_NUM_42, GPIO_NUM_41, GPIO_NUM_47, GPIO_NUM_21};
 #endif
 static const char *const NAME[PDX_SEQ_N] = {"PTT IN", "PTT OUT", "PREAMP 1", "PREAMP 2", "EXTRA"};
@@ -34,10 +34,10 @@ pdx_seq_t pdx_seq;
 static SemaphoreHandle_t mtx;
 static esp_timer_handle_t hang_timer;
 static TaskHandle_t task;
-static volatile bool st_tx;                /* stato attuale delle uscite: true = TX */
-static volatile bool in_tx;                /* la RF è accesa (tra pdx_seq_tx e pdx_seq_tx_end) */
-static volatile uint32_t gen;              /* cambia a ogni fine TX: un ritorno in RX vecchio non vale più */
-static uint8_t out;                        /* livelli attuali */
+static volatile bool st_tx;                /* current state of the outputs: true = TX */
+static volatile bool in_tx;                /* the RF is on (between pdx_seq_tx and pdx_seq_tx_end) */
+static volatile uint32_t gen;              /* changes at every TX end: an old return to RX is no longer valid */
+static uint8_t out;                        /* current levels */
 
 static bool used(int k) { return pdx_seq.on && (pdx_seq.en >> k & 1u); }
 static bool k5_tx(void) { return used(K5) && pdx_seq.k5_mode == PDX_SEQ_K5_TX; }
@@ -56,7 +56,7 @@ static void wait_ms(unsigned ms, bool busy)
     else vTaskDelay(pdMS_TO_TICKS(ms));
 }
 
-/* stato RX "fermo": K1 K2 e K5 (modo TX) a riposo, preamplificatori (e K5 in modo RX) accesi se usati */
+/* static RX state: K1 K2 and K5 (TX mode) at rest, preamplifiers (and K5 in RX mode) on if used */
 static void rx_static(void)
 {
     put(K1, false); put(K2, false);
@@ -100,14 +100,14 @@ static void seq_task(void *arg)
 
 static void hang_cb(void *arg) { if (task) xTaskNotify(task, gen, eSetValueWithOverwrite); }
 
-/* riavvio (esp_restart): la RF è già spenta, si torna in RX in ordine prima che i pin si stacchino */
+/* reboot (esp_restart): the RF is already off, return to RX in order before the pins are released */
 static void seq_shutdown(void) { if (st_tx) seq_to_rx(true); }
 
 void pdx_seq_defaults(pdx_seq_t *s)
 {
     memset(s, 0, sizeof(*s));
     s->version = PDX_SEQ_VERSION;
-    s->on = 0;                                  /* di fabbrica spento: nessuna uscita si muove */
+    s->on = 0;                                  /* off at factory: no output moves */
     s->en = 0x1F;
     s->k5_mode = PDX_SEQ_K5_TX;
     s->d_ms[0] = 20; s->d_ms[1] = 30; s->d_ms[2] = 20; s->d_ms[3] = 50;
@@ -200,11 +200,11 @@ bool pdx_seq_is_tx(void) { return st_tx; }
 
 void pdx_seq_print(void)
 {
-    printf("SEQ %s | ", pdx_seq.on ? "acceso" : "spento");
+    printf("SEQ %s | ", pdx_seq.on ? "on" : "off");
     for (int k = 0; k < PDX_SEQ_N; k++)
-        printf("K%d %s GPIO%d %s%s%s | ", k + 1, NAME[k], (int)PIN[k], pdx_seq.en >> k & 1u ? "usato" : "non usato",
+        printf("K%d %s GPIO%d %s%s%s | ", k + 1, NAME[k], (int)PIN[k], pdx_seq.en >> k & 1u ? "used" : "not used",
                k == K5 ? (pdx_seq.k5_mode == PDX_SEQ_K5_TX ? " (TX)" : " (RX)") : "", out >> k & 1u ? " ON" : "");
-    printf("d1..d4 %u %u %u %u ms | ritorno RX dopo %u ms | stato %s\n", pdx_seq.d_ms[0], pdx_seq.d_ms[1],
+    printf("d1..d4 %u %u %u %u ms | return to RX after %u ms | stato %s\n", pdx_seq.d_ms[0], pdx_seq.d_ms[1],
            pdx_seq.d_ms[2], pdx_seq.d_ms[3], pdx_seq.hang_ms, st_tx ? "TX" : "RX");
 }
 
@@ -228,8 +228,8 @@ static bool parse_ms(const char *v, unsigned max, uint16_t *o)
 
 const char *pdx_seq_set(const char *key, const char *value)
 {
-    if (!mtx) return "sequencer non inizializzato";
-    if (st_tx) return "sequencer in TX: riprova dopo la trasmissione";
+    if (!mtx) return "sequencer not initialized";
+    if (st_tx) return "sequencer in TX: try again after the transmission";
     pdx_seq_t s = pdx_seq;
     if (!strcasecmp(key, "seq")) {
         const int b = onoff(value);
@@ -247,10 +247,10 @@ const char *pdx_seq_set(const char *key, const char *value)
         if (!parse_ms(value, PDX_SEQ_D_MAX, &s.d_ms[key[4] - '1'])) return "seqdN 0..1000 ms";
     } else if (!strcasecmp(key, "seqhang")) {
         if (!parse_ms(value, PDX_SEQ_HANG_MAX, &s.hang_ms)) return "seqhang 0..3000 ms";
-    } else return "chiave del sequencer sconosciuta";
+    } else return "unknown sequencer key";
     xSemaphoreTake(mtx, portMAX_DELAY);
     pdx_seq = s;
-    if (!st_tx) rx_static();                    /* in RX le uscite seguono subito (preamplificatori usati o no) */
+    if (!st_tx) rx_static();                    /* in RX the outputs follow immediately (preamplifiers used or not) */
     xSemaphoreGive(mtx);
     return NULL;
 }

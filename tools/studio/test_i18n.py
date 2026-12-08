@@ -1,5 +1,5 @@
-"""PDX Beacon Studio - prova delle 12 lingue (python test_i18n.py): stesse chiavi dell'italiano, stessi segnaposto,
-testi non vuoti; poi apre la finestra in ogni lingua (senza schermo) e cerca chiavi rimaste non tradotte."""
+"""PDX Beacon Studio - test of the 12 languages (python test_i18n.py): same keys as Italian, same placeholders,
+non-empty texts; then opens the window in every language (without a screen) and looks for keys left untranslated."""
 import os
 import string
 import sys

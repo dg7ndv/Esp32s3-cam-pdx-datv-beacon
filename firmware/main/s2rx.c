@@ -32,7 +32,7 @@ typedef struct { float re, im; } cf;
 static const s2rx_env_t *E;
 static bool droop_comp;                /* capture from the decimator of the board: compensate its response */
 void s2rx_set_board_capture(bool on) { droop_comp = on; }
-static bool narrow;                    /* SR sotto 100 kS con il LO spostato: la gobba della radio attorno al LO si ignora */
+static bool narrow;                    /* SR below 100 kS with the LO shifted: the radio hump around the LO is ignored */
 void s2rx_set_narrow(bool on) { narrow = on; }
 static void lg(const char *fmt, ...)
 {
@@ -49,7 +49,7 @@ static void *zalloc(size_t n) { void *p = E->alloc(n); if (p) memset(p, 0, n); r
 
 static const char *const RATES[11] = {"1/4", "1/3", "2/5", "1/2", "3/5", "2/3", "3/4", "4/5", "5/6", "8/9", "9/10"};
 static const float THRESH[11] = {-2.35f, -1.24f, -0.30f, 1.00f, 2.23f, 3.10f, 4.03f, 4.68f, 5.18f, 6.20f, 6.42f};
-/* 40..100 kS: le velocità basse di ESP32-ATV (OK1CDJ) */
+/* 40..100 kS: the low rates of ESP32-ATV (OK1CDJ) */
 static const uint32_t SR_STD[] = {40000, 50000, 66666, 100000, 125000, 250000, 333000, 400000, 500000, 1000000};
 #define NSR (sizeof(SR_STD) / sizeof(SR_STD[0]))
 
@@ -62,7 +62,7 @@ static const char PLS_SCR[65] = "01110001100111011000001111001001010100110100001
 static int8_t (*pls_a)[64];          /* 128 x 64, +-1 after the scrambling (PSRAM: the static RAM is counted) */
 static float sof_a[26];
 static cf U90[90];                   /* pi/2 BPSK: h = a * U */
-static cf dref_sof[26];              /* D[n] = h[n] conj(h[n-1]) per n = 1..25 */
+static cf dref_sof[26];              /* D[n] = h[n] conj(h[n-1]) for n = 1..25 */
 static cf dref_pair[32];             /* pairs of the PLS code, n = 27 + 2i, with the sign for TYPE LSB = 0 */
 static bool tables_ready;
 
@@ -182,13 +182,13 @@ static bool detect(const int8_t *iq, uint32_t n, float fs, float mi, float mq, f
         fft(x, NFFT);
         for (int k = 0; k < NFFT; k++) p[(k + NFFT / 2) % NFFT] += cabs2(x[k]);   /* fftshift */
     }
-    const bool hb = fs > 0.49e6f && fs < 0.51e6f;                    /* decimazione 32: mezza banda dopo il CIC */
+    const bool hb = fs > 0.49e6f && fs < 0.51e6f;                    /* decimation 32: half-band after the CIC */
     if (droop_comp && ((fs > 0.99e6f && fs < 1.01e6f) || hb)) {
-        /* il decimatore della scheda (somma di 4 + CIC3 /4 a 16 Msps) cala verso i bordi: il rumore ha una forma a
-         * cupola che sembrava un segnale (04/11). Si divide per |H(f)|^2, normalizzata in continua */
+        /* the board's decimator (sum of 4 + CIC3 /4 at 16 Msps) rolls off towards the edges: the noise has a
+         * dome shape that looked like a signal (04/11). Divide by |H(f)|^2, normalized at DC */
         for (int k = 0; k < NFFT; k++) {
             const float fa = (float)(k - NFFT / 2) * fs / NFFT;
-            const float f = fa / 16e6f;                                         /* frequenza normalizzata a 16 Msps */
+            const float f = fa / 16e6f;                                         /* frequency normalized to 16 Msps */
             const float x4 = (float)M_PI * f * 4, x16 = (float)M_PI * f * 16;
             const float h1 = fabsf(f) < 1e-9f ? 4.0f : sinf(x4) / sinf((float)M_PI * f);       /* sum of 4 */
             const float h3 = fabsf(f) < 1e-9f ? 4.0f : sinf(x16) / sinf(x4);                  /* CIC /4 at 4 Msps */
@@ -203,15 +203,15 @@ static bool detect(const int8_t *iq, uint32_t n, float fs, float mi, float mq, f
         }
     }
     if (narrow) {
-        /* segnali stretti (LO spostato di 80 kHz sopra il segnale): la gobba dell'S3 attorno al LO (+-25 kHz, misurata
-         * con ESP32-ATV) sembra da sola un segnale da 40 kS e la media dei vicini resterebbe sui suoi fianchi: i bin
-         * entro +-35 kHz vanno al livello del rumore (decimo percentile) */
+        /* narrow signals (LO shifted 80 kHz above the signal): the S3 hump around the LO (+-25 kHz, measured
+         * with ESP32-ATV) alone looks like a 40 kS signal and the average of the neighbours would stay on its flanks: the bins
+         * within +-35 kHz are set to the noise level (10th percentile) */
         memcpy(srt, p, NFFT * sizeof(float));
         qsort(srt, NFFT, sizeof(float), cmp_float);
         const int c = NFFT / 2, half = (int)(35e3f / (fs / NFFT)) + 1;
         for (int k = c - half; k <= c + half; k++) if (k >= 0 && k < NFFT) p[k] = srt[NFFT / 10];
-    } else {   /* la continua della radio varia lentamente: picco stretto al centro, più alto della gobba di un segnale DATV.
-         * I bin entro +-12 kHz si sostituiscono con la media dei vicini appena fuori (provato in RF il 04/11) */
+    } else {   /* the radio DC varies slowly: narrow peak at the centre, higher than the hump of a DATV signal.
+         * The bins within +-12 kHz are replaced with the average of the neighbours just outside (tested on RF on 04/11) */
         const int c = NFFT / 2, half = (int)(12e3f / (fs / NFFT)) + 1;
         if (c - half - 3 >= 0 && c + half + 3 < NFFT) {
             float a = 0;
@@ -220,7 +220,7 @@ static bool detect(const int8_t *iq, uint32_t n, float fs, float mi, float mq, f
             for (int k = c - half; k <= c + half; k++) p[k] = a;
         }
     }
-    const int sm = (int)(15e3f / (fs / NFFT));                       /* +-15 kHz: i picchi stretti si appiattiscono */
+    const int sm = (int)(15e3f / (fs / NFFT));                       /* +-15 kHz: narrow peaks get flattened */
     for (int k = 0; k < NFFT; k++) {
         float a = 0;
         int c = 0;
@@ -234,7 +234,7 @@ static bool detect(const int8_t *iq, uint32_t n, float fs, float mi, float mq, f
      * narrow disturbances that the decimator compensation raises up to +11 dB above the real signal (RF of 04/11) */
     const int kr = droop_comp ? (int)(200e3f / (fs / NFFT)) : NFFT / 2;
     int k0 = NFFT / 2 - kr > 0 ? NFFT / 2 - kr : 0, k1 = NFFT / 2 + kr < NFFT ? NFFT / 2 + kr : NFFT - 1;
-    if (narrow) {                                                    /* il segnale stretto sta sotto il LO: -150..-20 kHz */
+    if (narrow) {                                                    /* the narrow signal lies below the LO: -150..-20 kHz */
         k0 = NFFT / 2 - (int)(150e3f / (fs / NFFT)); k1 = NFFT / 2 - (int)(20e3f / (fs / NFFT));
         if (k0 < 0) k0 = 0;
     }
@@ -252,8 +252,8 @@ static bool detect(const int8_t *iq, uint32_t n, float fs, float mi, float mq, f
         *center = (f_lo + f_hi) / 2;
         *width = f_hi - f_lo;
         if (narrow) {
-            /* una portante (residuo dell'LO di un trasmettitore a livello basso, RF del 13/11 con ESP32-ATV a AMP 10)
-             * dopo la media su +-15 kHz sembra un segnale da 30 kHz: il suo bin più alto supera di molto la media */
+            /* a carrier (LO residue of a low-level transmitter, RF of 13/11 with ESP32-ATV at AMP 10)
+             * after averaging over +-15 kHz looks like a 30 kHz signal: its highest bin exceeds the average by far */
             float pm = 0, pa = 0;
             for (int k = lo; k <= hi; k++) { pm = fmaxf(pm, p[k]); pa += p[k]; }
             pa /= (float)(hi - lo + 1);
@@ -305,8 +305,8 @@ static void fe_init(fe_t *f, float fs, float fc, float sr, float mi, float mq)
         lut_ready = true;
     }
     memset(f, 0, sizeof(*f));
-    int half = (int)lroundf(4.0f * fs / sr);                         /* +-4 simboli */
-    if (2 * half + 1 > MAXTAP) half = (MAXTAP - 1) / 2;   /* 81 coefficienti a 40 kS: MER uguale (+0,2 dB), 1,5 volte più lento */
+    int half = (int)lroundf(4.0f * fs / sr);                         /* +-4 symbols */
+    if (2 * half + 1 > MAXTAP) half = (MAXTAP - 1) / 2;   /* 81 coefficients at 40 kS: same MER (+0.2 dB), 1.5 times slower */
     f->ntap = 2 * half + 1;
     float hf[MAXTAP], hmax = 0;
     for (int t = 0; t < f->ntap; t++) { hf[t] = rrc((float)(t - half) * sr / fs, 0.35f); if (fabsf(hf[t]) > hmax) hmax = fabsf(hf[t]); }
@@ -387,7 +387,7 @@ static uint32_t front_end(const int8_t *iq, uint32_t n, float fs, float fc, floa
         while (d < -0.5f) { tau[b] += 1.0f; d += 1.0f; }
     }
     for (uint32_t b = 1; b < nb; b += 2) tau[b] = b + 1 < nb ? (tau[b - 1] + tau[b + 1]) / 2 : tau[b - 1];
-    float *ts = zalloc(nb * sizeof(float));                          /* media mobile di 7 */
+    float *ts = zalloc(nb * sizeof(float));                          /* moving average of 7 */
     for (uint32_t b = 0; b < nb; b++) {
         float s = 0;
         int c = 0;
@@ -476,7 +476,7 @@ static inline uint32_t data_pos(const geom_t *g, uint32_t d)
 
 /* ------------------------------------------------------------------------------------ scrambling PL (Gold n = 0) */
 
-static uint8_t *gold_R;              /* R(i) per i = 0..gold_len-1 */
+static uint8_t *gold_R;              /* R(i) for i = 0..gold_len-1 */
 static uint32_t gold_len;
 
 static bool gold_init(uint32_t len)
@@ -819,8 +819,8 @@ static float block_phase(const cf *y, int v, uint32_t at, uint32_t cnt, const cf
 
 typedef struct { float mer; int iter; bool ok; } fres_t;
 
-/* freq: con i pilot, fase svolta attorno alla frequenza residua stimata nel frame (false: come prima, attorno alla fase
- * del punto precedente) */
+/* freq: with pilots, phase unwrapped around the residual frequency estimated in the frame (false: as before, around the phase
+ * of the previous point) */
 static bool demod_frame(const symbuf_t *S, uint32_t m, int v, bool has_next, int vn, work_t *W, fres_t *res, bool freq)
 {
     geom_t g;
@@ -849,14 +849,14 @@ static bool demod_frame(const symbuf_t *S, uint32_t m, int v, bool has_next, int
             pts[np] = (float)at + 17.5f; phs[np] = atan2f(acc.im, acc.re); np++;
         }
         if (has_next) { pts[np] = (float)g.L + 45; phs[np++] = phn; }
-        /* frequenza residua di questo frame (RF del 13/11, ESP32-ATV a 40 kS): la correzione globale vale per tutta la
-         * cattura, ma il trasmettitore deriva di decine di Hz/s; a 40 kS i pilot distano 37 ms e 20 Hz di errore
-         * ruotano la fase di 4,6 rad tra due pilot: lo svolgimento sceglieva il giro sbagliato (LDPC 2/18 a MER 20).
-         * Stima con la correlazione a distanza 18 su header e blocchi di pilot (simboli noti), poi svolgimento
-         * attorno alla fase prevista */
+        /* residual frequency of this frame (RF of 13/11, ESP32-ATV at 40 kS): the global correction holds for the whole
+         * capture, but the transmitter drifts by tens of Hz/s; at 40 kS the pilots are 37 ms apart and 20 Hz of error
+         * rotate the phase by 4.6 rad between two pilots: the unwrapping chose the wrong turn (LDPC 2/18 at MER 20).
+         * Estimate with the correlation at distance 18 on header and pilot blocks (known symbols), then unwrapping
+         * around the predicted phase */
         float w = 0;
         if (freq) {
-            /* stime pesate con lag^2 x coppie: header (e il successivo) a distanza 45, pilot a distanza 18 */
+            /* estimates weighted with lag^2 x pairs: header (and the next one) at distance 45, pilots at distance 18 */
             float sw = 0, sp = 0;
             cf t[90];
             for (int h = 0; h < (has_next ? 2 : 1); h++) {
@@ -1093,10 +1093,10 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
             if (sr <= 0) sr = width;
         }
     }
-    lg("segnale: centro %+.0f Hz, larghezza %.0f Hz -> SR %.0f, picco %.1f dB", fc, width, sr, pk);
-    if (sr < 35e3f || sr > fs / 2) { lg("SR %.0f fuori dai limiti: non è DVB-S2", sr); return 0; }
-    /* al massimo 700k simboli (~21 frame normali QPSK, come 2 s a 333 kS): a 500 kS i 2 s davano 1M simboli = 2 MB e
-     * le tabelle LDPC non trovavano più posto in PSRAM ("frame 0 non demodulato", RF del 06/11) */
+    lg("signal: centre %+.0f Hz, width %.0f Hz -> SR %.0f, peak %.1f dB", fc, width, sr, pk);
+    if (sr < 35e3f || sr > fs / 2) { lg("SR %.0f outside the limits: not DVB-S2", sr); return 0; }
+    /* at most 700k symbols (~21 normal QPSK frames, like 2 s at 333 kS): at 500 kS the 2 s gave 1M symbols = 2 MB and
+     * the LDPC tables no longer fit in PSRAM ("frame 0 not demodulated", RF of 06/11) */
     if ((float)n / (fs / sr) > 700000.0f) n = (uint32_t)(700000.0f * (fs / sr));
     /* front-end; second pass if the SR needs correcting */
     const uint32_t symmax = (uint32_t)((float)n / (fs / sr)) + 64;
@@ -1198,11 +1198,11 @@ uint32_t s2rx_run(const int8_t *iq, uint32_t n, float fs, uint32_t sr_hint, cons
         if (!geom(hv[i], &g)) { ts_push(&T, NULL, 0, 0, false); continue; }
         fres_t fr;
         bool dm = demod_frame(&S, hm[i], hv[i], i + 1 < nh, i + 1 < nh ? hv[i + 1] : 0, &W, &fr, true);
-        /* con segnale debole la stima della frequenza del frame può sbagliare dove lo svolgimento semplice andava:
-         * si riprova senza (LDPC: pochi ms) */
+        /* with a weak signal the frame frequency estimate can fail where the simple unwrapping worked:
+         * retry without it (LDPC: a few ms) */
         if (dm && !fr.ok && g.pilots) dm = demod_frame(&S, hm[i], hv[i], i + 1 < nh, i + 1 < nh ? hv[i + 1] : 0, &W, &fr, false);
         if (!dm) {
-            if (hm[i] + g.L <= S.nsym) lg("frame %d non demodulato (memoria per LDPC o scrambling?)", i);
+            if (hm[i] + g.L <= S.nsym) lg("frame %d not demodulated (memory for LDPC or scrambling?)", i);
             break;
         }
         rep->frames++;
@@ -1290,6 +1290,6 @@ bool s2rx_detect(const int8_t *iq, uint32_t n, float fs, const s2rx_env_t *env, 
     const float mi = (float)((double)si / n), mq = (float)((double)sq / n);
     *peak_db = 0;
     if (!detect(iq, n, fs, mi, mq, center, width, peak_db)) return false;
-    if (narrow) return *peak_db >= min_db && *width >= 32e3f && *width <= 90e3f;    /* larghezza a -3 dB ~ SR: 40..66 kS */
-    return *peak_db >= min_db && *width >= 90e3f && *width <= 700e3f;    /* larghezze del DATV (SR 66..500 kS) */
+    if (narrow) return *peak_db >= min_db && *width >= 32e3f && *width <= 90e3f;    /* width at -3 dB ~ SR: 40..66 kS */
+    return *peak_db >= min_db && *width >= 90e3f && *width <= 700e3f;    /* DATV widths (SR 66..500 kS) */
 }

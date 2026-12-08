@@ -117,8 +117,8 @@ static void rx_idle(void)
 
 bool pdx_rf_tune(uint32_t fkhz_true)
 {
-    if (fkhz_true < PDX_RF_FMIN_KHZ - 100000u || fkhz_true > PDX_RF_FMAX_KHZ + 50000u) return false;  /* 2412 serve all'avvio */
-    /* correzione del quarzo (xtal_cal): si programma la frequenza che, con il quarzo di questa scheda, esce giusta */
+    if (fkhz_true < PDX_RF_FMIN_KHZ - 100000u || fkhz_true > PDX_RF_FMAX_KHZ + 50000u) return false;  /* 2412 is needed at startup */
+    /* crystal correction (xtal_cal): the frequency is programmed that, with the crystal of this board, comes out right */
     const int32_t corr = pdx_xtal_corr_hz((uint64_t)fkhz_true * 1000u);
     const uint32_t fkhz = (uint32_t)(((int64_t)fkhz_true * 1000 + corr + 500) / 1000);
     int ch = ((int)fkhz - 2407000 + 2500) / 5000;
@@ -129,7 +129,7 @@ bool pdx_rf_tune(uint32_t fkhz_true)
     if (fkhz != chan_mhz(ch) * 1000u) phy_set_freq(mhz, khz);
     stop_tx_tone(1);
     rx_idle();
-    lo_hz = pll_hz(mhz, khz) - corr;                     /* LO stimato nella scala vera */
+    lo_hz = pll_hz(mhz, khz) - corr;                     /* LO estimated on the true scale */
     last_corr = corr;
     return true;
 }
@@ -140,7 +140,7 @@ double pdx_rf_lo_hz(void) { return lo_hz; }
 
 static void tx_begin(uint32_t *owner0)
 {
-    pdx_seq_tx();                              /* relè della stazione in TX prima della RF (bloccante) */
+    pdx_seq_tx();                              /* station relay to TX before the RF (blocking) */
     *owner0 = rd(SRAM_OWNER);
     phy_txforce(1);
     esp_rom_delay_us(3000);
@@ -162,7 +162,7 @@ static void tx_end(uint32_t owner0)
     phy_txforce(0);
     txcal_work_mode();
     rx_idle();
-    pdx_seq_tx_end();                          /* RF spenta: ritorno in RX dopo l'attesa "hang" */
+    pdx_seq_tx_end();                          /* RF off: return to RX after the "hang" wait */
 }
 
 uint32_t pdx_rf_tx_cw(int amp, uint32_t ms, pdx_rf_abort_fn abort_fn)

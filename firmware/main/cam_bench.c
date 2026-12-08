@@ -23,7 +23,7 @@ static esp_err_t cam_start(framesize_t size)
 {
 #if CONFIG_PDX_BOARD_XIAO_S3
     (void)size;
-    return ESP_ERR_NOT_SUPPORTED;                                    /* XIAO: nessuna camera */
+    return ESP_ERR_NOT_SUPPORTED;                                    /* XIAO: no camera */
 #endif
     camera_config_t c = {
         .pin_pwdn = -1, .pin_reset = -1, .pin_xclk = 15, .pin_sccb_sda = 4, .pin_sccb_scl = 5,

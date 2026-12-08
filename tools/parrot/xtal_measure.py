@@ -1,12 +1,12 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - misura della deriva del quarzo di una scheda (15/11/2026).
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - crystal drift measurement of a board (15/11/2026).
 
-La scheda in prova (--tx) trasmette una portante CW e scrive ogni secondo la temperatura del chip (righe CWT); la scheda
-di riferimento (--rx) registra ogni --interval s una cattura di --ms ms con il LO 100 kHz sotto la portante (lontano dalla
-continua) e qui si misura la frequenza del tono con la FFT. Risultato: CSV tempo / temperatura / scostamento e la stima
-p0, c1, c2 della correzione (xtal_cal). Le misure sono RELATIVE al quarzo della scheda di riferimento.
+The board under test (--tx) transmits a CW carrier and writes the chip temperature every second (CWT lines); the
+reference board (--rx) records every --interval s a capture of --ms ms with the LO 100 kHz below the carrier (away from the
+DC) and here the tone frequency is measured with the FFT. Result: CSV time / temperature / offset and the estimate
+p0, c1, c2 of the correction (xtal_cal). The measurements are RELATIVE to the crystal of the reference board.
 
-ATTENZIONE: la scheda --tx TRASMETTE. Serve --tx-ok (solo con l'autorizzazione dell'operatore).
-Uso: python xtal_measure.py --tx COM8 --rx COM5 --mhz 2375 --level -30dB --minutes 15 --tx-ok
+WARNING: the --tx board TRANSMITS. --tx-ok is required (only with the operator's authorization).
+Usage: python xtal_measure.py --tx COM8 --rx COM5 --mhz 2375 --level -30dB --minutes 15 --tx-ok
 """
 import argparse
 import csv
@@ -25,7 +25,7 @@ LO_BELOW_HZ = 100_000
 
 
 class TxReader(threading.Thread):
-    """legge le righe della scheda in prova: ultima temperatura e correzione, inizio/fine della CW"""
+    """reads the lines of the board under test: last temperature and correction, start/end of the CW"""
 
     def __init__(self, p):
         super().__init__(daemon=True)
@@ -63,9 +63,9 @@ def tone_hz(data, fs):
     w = np.hanning(n)
     s = np.abs(np.fft.fftshift(np.fft.fft(z * w))) ** 2
     f = (np.arange(n) - n // 2) * fs / n
-    s[np.abs(f) < 20_000] = 0                       # continua e gobba della radio attorno al LO
+    s[np.abs(f) < 20_000] = 0                       # DC and radio hump around the LO
     k = int(np.argmax(s))
-    if 0 < k < n - 1:                               # interpolazione parabolica in dB
+    if 0 < k < n - 1:                               # parabolic interpolation in dB
         a, b, c = np.log10(s[k - 1] + 1e-12), np.log10(s[k] + 1e-12), np.log10(s[k + 1] + 1e-12)
         d = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) != 0 else 0.0
     else:
@@ -101,10 +101,10 @@ def main():
     ap.add_argument("--gain", type=int, default=40)
     ap.add_argument("--ms", type=int, default=100)
     ap.add_argument("--tref", type=float, default=50.0)
-    ap.add_argument("--tx-ok", action="store_true", help="autorizzazione alla TX della scheda --tx")
+    ap.add_argument("--tx-ok", action="store_true", help="authorization to transmit with the --tx board")
     a = ap.parse_args()
     if not a.tx_ok:
-        raise SystemExit("la scheda --tx trasmette: serve --tx-ok")
+        raise SystemExit("the --tx board transmits: --tx-ok is required")
     OUT.mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     out_csv = OUT / f"xtal_{stamp}.csv"
@@ -126,32 +126,32 @@ def main():
         wr.writerow(["t_s", "temp_c", "offset_hz", "ppm", "snr_db", "xtal_ppm_tx", "corr_tx_hz"])
         t0 = time.time()
         while time.time() < t_end:
-            if not rd.on:                                       # (ri)avvio della CW, al massimo 300 s per comando
+            if not rd.on:                                       # (re)start of the CW, at most 300 s per command
                 secs = int(min(300, max(10, t_end - time.time() + 5)))
                 ptx.write(f"CW {a.mhz:.3f} {a.level} {secs}\n".encode())
-                t_w = time.time() + 25                          # anche riavvio della scheda se l'AP era acceso
+                t_w = time.time() + 25                          # also covers a board restart if the AP was on
                 while not rd.on and time.time() < t_w:
                     time.sleep(0.2)
                 if not rd.on:
-                    print("la CW non parte: fine", flush=True)
+                    print("the CW does not start: end", flush=True)
                     break
                 time.sleep(2)
             t_cap = time.time()
             data = capture(prx, a.mhz - LO_BELOW_HZ / 1e6, a.gain, a.ms)
             if data is None:
-                print("cattura non riuscita", flush=True)
+                print("capture failed", flush=True)
                 continue
             f_tone, snr = tone_hz(data, rs.META["fs"])
-            off = rs.META["lo"] + f_tone - a.mhz * 1e6           # Hz, nella scala della scheda di riferimento
+            off = rs.META["lo"] + f_tone - a.mhz * 1e6           # Hz, on the scale of the reference board
             ppm = off / (a.mhz * 1e6) * 1e6
             row = [round(t_cap - t0, 1), rd.temp, round(off, 1), round(ppm, 3), round(snr, 1), rd.ppm, rd.corr]
             rows.append(row)
             wr.writerow(row)
             fh.flush()
-            print(f"MISURA t={row[0]:7.1f}s  T={rd.temp} C  scostamento {off:+9.1f} Hz ({ppm:+.3f} ppm)  S/N {snr:.0f} dB",
+            print(f"MEASURE t={row[0]:7.1f}s  T={rd.temp} C  offset {off:+9.1f} Hz ({ppm:+.3f} ppm)  S/N {snr:.0f} dB",
                   flush=True)
             time.sleep(max(0.0, a.interval - (time.time() - t_cap)))
-    ptx.write(b"\n")                                            # un carattere ferma la TX
+    ptx.write(b"\n")                                            # one character stops the TX
     time.sleep(1)
     rd.stop_req = True
     ptx.close()
@@ -166,12 +166,12 @@ def main():
         c = np.polyfit(t, y, deg)
         p0, c1, c2 = (c[2], c[1], c[0]) if deg == 2 else (c[1], c[0], 0.0)
         res = y - np.polyval(c, t)
-        print(f"STIMA (Tref {a.tref:.1f} C, {len(ok)} punti, T {t.min() + a.tref:.1f}..{t.max() + a.tref:.1f} C): "
-              f"p0 {p0:+.3f} ppm  c1 {c1:+.4f} ppm/C  c2 {c2:+.5f} ppm/C^2  residuo rms {res.std() * a.mhz:.0f} Hz")
-        print(f"comandi: SET xtalp0 {p0:.3f} | SET xtalc1 {c1:.4f} | SET xtalc2 {c2:.5f} | SET xtaltref {a.tref:.1f} | "
+        print(f"ESTIMATE (Tref {a.tref:.1f} C, {len(ok)} points, T {t.min() + a.tref:.1f}..{t.max() + a.tref:.1f} C): "
+              f"p0 {p0:+.3f} ppm  c1 {c1:+.4f} ppm/C  c2 {c2:+.5f} ppm/C^2  residual rms {res.std() * a.mhz:.0f} Hz")
+        print(f"commands: SET xtalp0 {p0:.3f} | SET xtalc1 {c1:.4f} | SET xtalc2 {c2:.5f} | SET xtaltref {a.tref:.1f} | "
               f"SET xtal on | SAVE")
     else:
-        print("troppi pochi punti validi per la stima")
+        print("too few valid points for the estimate")
 
 
 if __name__ == "__main__":

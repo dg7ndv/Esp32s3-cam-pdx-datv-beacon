@@ -1,8 +1,8 @@
-"""T1 - catture DVB-S2 di prova con i toni del telecontrollo nell'audio (python make_t1_captures.py).
+"""T1 - test DVB-S2 captures with the remote-control tones in the audio (python make_t1_captures.py).
 
-Per ogni caso: WAV dell'audio (toni +/- programma) -> TS H.264 + audio (s2_synth.py --audio) -> cattura .cs8 a 1 Msps
-da caricare sulla scheda con tools/parrot/rx_load.py; poi PARROTDEC sulla scheda stampa la riga TONI.
-Uscita in tools/out/subtone_t1/cap_*.cs8 e l'elenco con l'esito atteso in cases.txt.
+For each case: audio WAV (tones +/- program) -> H.264 TS + audio (s2_synth.py --audio) -> .cs8 capture at 1 Msps
+to load onto the board with tools/parrot/rx_load.py; then PARROTDEC on the board prints the TONI line.
+Output in tools/out/subtone_t1/cap_*.cs8 and the list with the expected result in cases.txt.
 """
 import subprocess
 import sys
@@ -36,12 +36,12 @@ def tones(ch, level):
     return st.make_pair(ch, SECS, level)[:N]
 
 
-# nome, audio, codec, kbit/s, canale atteso (None = nessuno), nota
+# name, audio, codec, kbit/s, expected channel (None = none), note
 CASES = [
-    ("ch00_aac32", tones(0, -24), "aac", 32, 0, "solo toni CH00 -24 dBFS, AAC 32k mono"),
+    ("ch00_aac32", tones(0, -24), "aac", 32, 0, "tones only CH00 -24 dBFS, AAC 32k mono"),
     ("ch13_prog_aac64", st.clean_program(pink(-20)) + tones(13, -24), "aac", 64, 13,
-     "CH13 -24 dBFS + rumore rosa -20 dBFS rms ripulito, AAC 64k"),
-    ("none_prog_aac32", pink(-20), "aac", 32, None, "nessun tono, rumore rosa -20 dBFS rms grezzo (falso allarme?)"),
+     "CH13 -24 dBFS + cleaned pink noise -20 dBFS rms, AAC 64k"),
+    ("none_prog_aac32", pink(-20), "aac", 32, None, "no tone, raw pink noise -20 dBFS rms (false alarm?)"),
     ("ch20_mp2", tones(20, -30), "mp2", 128, 20, "CH20 -30 dBFS, MP2 128k"),
 ]
 
@@ -54,6 +54,6 @@ for name, x, codec, kb, expect, note in CASES:
                     "--seconds", "1.85", "--lead", "0.05", "--tail", "0.05", "--skip", "0.3",
                     "--audio", str(wav), "--acodec", codec, "--abitrate", str(kb),
                     "--keep-ts", str(OUT / f"ts_{name}.ts"), "-o", str(cap)], check=True)
-    lines.append(f"{cap.name}\tatteso {('CH%02d' % expect) if expect is not None else 'nessun canale'}\t{note}")
+    lines.append(f"{cap.name}\texpected {('CH%02d' % expect) if expect is not None else 'no channel'}\t{note}")
     print(lines[-1], flush=True)
 (OUT / "cases.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")

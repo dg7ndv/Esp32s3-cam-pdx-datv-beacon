@@ -41,8 +41,8 @@ static struct {
     uint8_t pmt_ver;
 } last;
 
-/* il tempo del flusso attraversa anche i riavvii tra un ciclo e l'altro (pausa con il Wi-Fi, ricezione, slot): con PCR
- * di nuovo a zero e PMT versione 0 i ricevitori rimasti agganciati davano brevi interruzioni (30/11/2026) */
+/* the stream time also crosses the restarts between one cycle and the next (pause with Wi-Fi, reception, slot): with PCR
+ * back at zero and PMT version 0 the receivers that stayed locked showed brief interruptions (30/11/2026) */
 #define MUX_CARRY_MAGIC 0x4D555843u                        /* "MUXC" */
 RTC_NOINIT_ATTR static struct {
     uint32_t magic;
@@ -62,8 +62,8 @@ static void carry_restore(void);
 
 void pdx_mux_before_reboot(void)
 {
-    /* riavvio senza TX in mezzo (TX -> pausa con il Wi-Fi -> TX): il tempo salvato dal riavvio precedente prosegue
-     * (nella NET6b veniva cancellato e il PCR ripartiva da zero lo stesso, 01/12/2026) */
+    /* restart without a TX in between (TX -> pause with Wi-Fi -> TX): the time saved by the previous restart continues
+     * (in NET6b it was cleared and the PCR restarted from zero anyway, 01/12/2026) */
     if (!last.valid) carry_restore();
     carry.magic = 0;
     if (!last.valid) return;
@@ -78,17 +78,17 @@ void pdx_mux_before_reboot(void)
 static void carry_restore(void)
 {
     if (carry.magic != MUX_CARRY_MAGIC) return;
-    carry.magic = 0;                                       /* una volta sola */
+    carry.magic = 0;                                       /* only once */
     if (carry.check != carry_check()) return;
     const uint64_t now_c = rtc_time_get();
-    if (now_c <= carry.rtc_cycles) return;                 /* contatore azzerato: accensione, non riavvio */
+    if (now_c <= carry.rtc_cycles) return;                 /* counter cleared: power-on, not a restart */
     const uint64_t gap_us = rtc_time_slowclk_to_us(now_c - carry.rtc_cycles, carry.period);
-    if (gap_us > 600000000ull) return;                     /* oltre 10 minuti: il ricevitore ha comunque perso il flusso */
+    if (gap_us > 600000000ull) return;                     /* over 10 minutes: the receiver has lost the stream anyway */
     last.valid = true;
     last.t90k = carry.t90k + gap_us * 9u / 100u;
     last.us = esp_timer_get_time();
     last.pmt_ver = (uint8_t)carry.pmt_ver;
-    printf("TS tempo del flusso proseguito dopo il riavvio (+%u ms), PMT v%u\n", (unsigned)(gap_us / 1000u),
+    printf("TS stream time continued after the restart (+%u ms), PMT v%u\n", (unsigned)(gap_us / 1000u),
            (unsigned)last.pmt_ver);
 }
 
@@ -134,10 +134,10 @@ static void make_pat(pdx_mux_t *m, uint8_t *p)
 static void make_pmt(pdx_mux_t *m, uint8_t *p)
 {
     const uint8_t s[] = {0x02, 0xB0, m->no_audio ? 18 : 23, 0x00, 0x01, (uint8_t)(0xC1 | (m->pmt_ver & 31) << 1), 0x00, 0x00,
-                         0xE0 | (PID_PCR >> 8), PID_PCR & 0xFF, 0xF0, 0x00,      /* PCR_PID, nessun descrittore */
+                         0xE0 | (PID_PCR >> 8), PID_PCR & 0xFF, 0xF0, 0x00,      /* PCR_PID, no descriptor */
                          m->vtype, 0xE0 | (m->vpid >> 8), m->vpid & 0xFF, 0xF0, 0x00,
                          (uint8_t)m->es->atype, 0xE0 | (PID_A >> 8), PID_A & 0xFF, 0xF0, 0x00};
-    psi_packet(p, PID_PMT, &m->cc[1], s, m->no_audio ? sizeof(s) - 5u : sizeof(s));   /* senza audio: ultima voce tolta */
+    psi_packet(p, PID_PMT, &m->cc[1], s, m->no_audio ? sizeof(s) - 5u : sizeof(s));   /* without audio: last entry removed */
 }
 
 static void make_sdt(pdx_mux_t *m, uint8_t *p)
@@ -250,8 +250,8 @@ static void pes_packet(pdx_mux_t *m, pdx_es_cursor_t *c, uint16_t pid, uint8_t *
     if (c->pl_rem == 0) c->active = false;
 }
 
-/* audio: fino a PDX_MUX_AGROUP frame AAC consecutivi in un PES (PTS del primo): con un frame per PES ogni frame da
- * ~90 byte occupava un pacchetto intero da 188 (32 kbit/s di audio = 71 kbit/s di TS, 30/11/2026) */
+/* audio: up to PDX_MUX_AGROUP consecutive AAC frames in one PES (PTS of the first): with one frame per PES each frame of
+ * ~90 bytes took a whole 188-byte packet (32 kbit/s of audio = 71 kbit/s of TS, 30/11/2026) */
 static void start_audio(pdx_mux_t *m, pdx_es_cursor_t *c, const pdx_es_unit_t *u)
 {
     if (u->len > sizeof(m->abuf)) { start_pes(m, c, u, false); return; }
@@ -285,7 +285,7 @@ static bool try_queue(pdx_mux_t *m, uint8_t *p)
     if (!c->active) {
         if (m->vq_r == m->vq_w) return false;
         const pdx_vq_entry_t *e = &m->vq[m->vq_r % PDX_VQ_LEN];
-        if (e->pts > now_90k(m) + (m->lowrate ? 3u * LEAD_90K : LEAD_90K)) return false;   /* TS lento: 3 s (live_tx) */
+        if (e->pts > now_90k(m) + (m->lowrate ? 3u * LEAD_90K : LEAD_90K)) return false;   /* slow TS: 3 s (live_tx) */
         start_pes_raw(m, c, e->pts, e->buf, e->len, true);
         m->vq_sending = true;
     }
@@ -303,14 +303,14 @@ void pdx_mux_next(pdx_mux_t *m, uint8_t pkt[188])
     if (m->psi_pending) {
         make_pmt(m, pkt);
         m->psi_pending = 0;
-    } else if (m->n >= m->next_psi) {                     /* PAT + PMT ogni 250 ms (TS lento: 0,5 s) */
+    } else if (m->n >= m->next_psi) {                     /* PAT + PMT every 250 ms (slow TS: 0.5 s) */
         make_pat(m, pkt);
         m->psi_pending = 1;
         m->next_psi = m->n + (uint64_t)((m->lowrate ? PDX_MUX_PSI_LOW_S : PDX_MUX_PSI_S) * pkt_per_s);
-    } else if (m->n >= m->next_sdt) {                     /* SDT ogni 1 s */
+    } else if (m->n >= m->next_sdt) {                     /* SDT every 1 s */
         make_sdt(m, pkt);
         m->next_sdt = m->n + (uint64_t)pkt_per_s;
-    } else if (m->n >= m->next_pcr) {                     /* PCR ogni 80 ms (TS lento: 100 ms; massimo ISO 100 ms) */
+    } else if (m->n >= m->next_pcr) {                     /* PCR every 80 ms (slow TS: 100 ms; ISO maximum 100 ms) */
         make_pcr(m, pkt);
         m->next_pcr = m->n + (uint64_t)((m->lowrate ? PDX_MUX_PCR_LOW_S : PDX_MUX_PCR_S) * pkt_per_s);
     } else if (!m->no_audio && try_stream(m, &m->a, 1, PID_A, &m->cc[4], pkt)) {
@@ -339,7 +339,7 @@ double pdx_mux_need_bps(const uint8_t *es_file, bool with_video, bool with_audio
     for (uint32_t i = 0; i < h->nunits; i++) {
         if (u[i].kind == 0) {
             if (with_video) pk += pes_packets(u[i].len);
-        } else if (with_audio) {                           /* come start_audio */
+        } else if (with_audio) {                           /* like start_audio */
             if (gn && (gn == PDX_MUX_AGROUP || ga + u[i].len > PDX_MUX_ABUF)) { pk += pes_packets(ga); ga = gn = 0; }
             ga += u[i].len;
             gn++;
@@ -361,12 +361,12 @@ const char *pdx_mux_init(pdx_mux_t *m, const uint8_t *es_file, double rate, cons
     m->es = h;
     m->rate = rate;
     m->vqueue = vqueue;
-    /* sotto 150 kbit/s (SR sotto 100 kS) PAT/PMT ogni 100 ms e PCR ogni 40 ms prenderebbero quasi tutto il TS */
+    /* below 150 kbit/s (SR below 100 kS) PAT/PMT every 100 ms and PCR every 40 ms would take almost the whole TS */
     m->lowrate = rate < 150000.0;
     m->vtype = vqueue ? 0x1B : (uint8_t)h->vtype;
     m->vpid = m->vtype == 0x24 ? PID_V : PID_V264;
     if (!last.valid) carry_restore();
-    if (last.valid) {                                      /* prosegue dal segmento precedente, più la pausa reale */
+    if (last.valid) {                                      /* continues from the previous segment, plus the real pause */
         m->t0_90k = last.t90k + (uint64_t)((esp_timer_get_time() - last.us) * 9 / 100) + 9000u;
         m->pmt_ver = (uint8_t)((last.pmt_ver + 1) & 31);
     }

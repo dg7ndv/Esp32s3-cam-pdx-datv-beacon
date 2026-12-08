@@ -1,6 +1,6 @@
-# Seeed XIAO ESP32S3 Plus (16 MB di flash) senza camera (si aggiunge a sdkconfig.defaults):
+# Seeed XIAO ESP32S3 Plus (16 MB flash) without camera (added to sdkconfig.defaults):
 # idf.py -B build_xiao -D SDKCONFIG=build_xiao/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.xiao" build
 CONFIG_PDX_BOARD_XIAO_S3=y
-# console sulla USB nativa (la XIAO non ha il CH340)
+# console on the native USB (the XIAO has no CH340)
 # CONFIG_ESP_CONSOLE_UART_DEFAULT is not set
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y

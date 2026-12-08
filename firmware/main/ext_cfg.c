@@ -1,5 +1,5 @@
-/* ESP32-S3-CAM_PDX DATV Beacon parte 2 - IZ7PDX - GPL-3.0
- * Configurazione delle funzioni del 30/11/2026: vedi ext_cfg.h. */
+/* ESP32-S3-CAM_PDX DATV Beacon part 2 - IZ7PDX - GPL-3.0
+ * Configuration of the functions of 30/11/2026: see ext_cfg.h. */
 #include "ext_cfg.h"
 
 #include <stdio.h>
@@ -20,7 +20,7 @@ void pdx_ext_defaults(pdx_ext_t *x)
     x->mute_n = 2;
     x->mute_hold_min = 10;
     x->mute_sr_tol = 10;
-    x->gps_pin = 14;                                   /* libero e sul connettore della S3 CAM (camera, SD e relè altrove) */
+    x->gps_pin = 14;                                   /* free and on the S3 CAM connector (camera, SD and relays elsewhere) */
     x->gps_loc = 1;
     x->slot_s = 60;
     x->qso_mode = PDX_QSO_ANSWER;
@@ -87,18 +87,18 @@ bool pdx_ext_save(void)
 void pdx_ext_print(void)
 {
     const pdx_ext_t *x = &pdx_ext;
-    printf("EXT scaletta SD (%u):", x->sd_n);
+    printf("EXT SD playlist (%u):", x->sd_n);
     for (int i = 0; i < x->sd_n; i++) printf(" %s", x->sd[i]);
-    printf("%s\n", x->sd_n ? "" : " vuota");
-    printf("EXT Wi-Fi cliente %s, rete \"%s\", password %s\n", x->sta_on ? "ON" : "OFF", x->sta_ssid,
-           x->sta_pass[0] ? "impostata" : "assente");
-    printf("EXT Parrot Muto %s: %u risposte, stesso QRZ ignorato per %u min, SR +-%u%%\n", x->mute_on ? "ON" : "OFF",
+    printf("%s\n", x->sd_n ? "" : " empty");
+    printf("EXT Wi-Fi client %s, network \"%s\", password %s\n", x->sta_on ? "ON" : "OFF", x->sta_ssid,
+           x->sta_pass[0] ? "set" : "absent");
+    printf("EXT Parrot Mute %s: %u replies, same callsign ignored for %u min, SR +-%u%%\n", x->mute_on ? "ON" : "OFF",
            x->mute_n, x->mute_hold_min, x->mute_sr_tol);
-    printf("EXT GPS %s su GPIO%u%s | slot %s %u s, TX negli slot %s\n", x->gps_on ? "ON" : "OFF", x->gps_pin,
-           x->gps_loc ? " (locatore dal GPS)" : "", x->slot_on ? "ON" : "OFF", x->slot_s,
-           x->slot_par == PDX_SLOT_PAR_EVEN ? "pari" : "dispari");
-    printf("EXT QSO automatico %s: %s, CQ ogni %u slot di TX, al massimo %u ripetizioni per passo\n",
-           x->qso_on ? "ON" : "OFF", x->qso_mode == PDX_QSO_CQ ? "chiama CQ" : "solo risposta", x->qso_cq_every,
+    printf("EXT GPS %s on GPIO%u%s | slot %s %u s, TX in %s slots\n", x->gps_on ? "ON" : "OFF", x->gps_pin,
+           x->gps_loc ? " (locator from the GPS)" : "", x->slot_on ? "ON" : "OFF", x->slot_s,
+           x->slot_par == PDX_SLOT_PAR_EVEN ? "even" : "odd");
+    printf("EXT automatic QSO %s: %s, CQ every %u TX slots, at most %u repetitions per step\n",
+           x->qso_on ? "ON" : "OFF", x->qso_mode == PDX_QSO_CQ ? "calls CQ" : "reply only", x->qso_cq_every,
            x->qso_tries);
 }
 
@@ -133,7 +133,7 @@ const char *pdx_ext_set(const char *key, const char *value)
     pdx_ext_t x = pdx_ext;
     long v;
     int b;
-    if (!strcasecmp(key, "sdlist")) {                 /* nomi separati da "|" ("" o "-" = scaletta vuota) */
+    if (!strcasecmp(key, "sdlist")) {                 /* names separated by "|" ("" or "-" = empty playlist) */
         x.sd_n = 0;
         memset(x.sd, 0, sizeof(x.sd));
         if (value[0] && strcmp(value, "-")) {
@@ -142,11 +142,11 @@ const char *pdx_ext_set(const char *key, const char *value)
                 const char *q = strchr(p, '|');
                 const size_t n = q ? (size_t)(q - p) : strlen(p);
                 if (n) {
-                    if (x.sd_n >= PDX_EXT_SD_N) return "scaletta: al massimo 8 file";
-                    if (n >= PDX_EXT_SD_NAME) return "scaletta: nome troppo lungo (massimo 47 caratteri)";
+                    if (x.sd_n >= PDX_EXT_SD_N) return "playlist: at most 8 files";
+                    if (n >= PDX_EXT_SD_NAME) return "playlist: name too long (maximum 47 characters)";
                     memcpy(x.sd[x.sd_n], p, n);
                     x.sd[x.sd_n][n] = 0;
-                    if (!name_ok(x.sd[x.sd_n])) return "scaletta: nomi .bin senza / | \" \\";
+                    if (!name_ok(x.sd[x.sd_n])) return "playlist: .bin names without / | \" \\";
                     x.sd_n++;
                 }
                 if (!q) break;
@@ -158,21 +158,21 @@ const char *pdx_ext_set(const char *key, const char *value)
         x.sta_on = (uint8_t)b;
     } else if (!strcasecmp(key, "wssid")) {
         const size_t n = strlen(value);
-        if (n > 32) return "wssid: al massimo 32 caratteri";
-        for (size_t i = 0; i < n; i++) if (value[i] < 32 || value[i] > 126) return "wssid: caratteri non ammessi";
+        if (n > 32) return "wssid: at most 32 characters";
+        for (size_t i = 0; i < n; i++) if (value[i] < 32 || value[i] > 126) return "wssid: characters not allowed";
         strcpy(x.sta_ssid, value);
-    } else if (!strcasecmp(key, "wspass")) {         /* "-" = rete aperta, senza password */
+    } else if (!strcasecmp(key, "wspass")) {         /* "-" = open network, no password */
         if (!strcmp(value, "-")) x.sta_pass[0] = 0;
         else {
             const size_t n = strlen(value);
-            if (n < 8 || n > 63) return "wspass: da 8 a 63 caratteri (- = rete aperta)";
+            if (n < 8 || n > 63) return "wspass: 8 to 63 characters (- = open network)";
             strcpy(x.sta_pass, value);
         }
     } else if (!strcasecmp(key, "mute")) {
         if ((b = onoff(value)) < 0) return "mute on|off";
         x.mute_on = (uint8_t)b;
     } else if (!strcasecmp(key, "muten")) {
-        if (!num(value, 1, 10, &v)) return "muten 1..10 risposte";
+        if (!num(value, 1, 10, &v)) return "muten 1..10 replies";
         x.mute_n = (uint8_t)v;
     } else if (!strcasecmp(key, "muteh")) {
         if (!num(value, 0, 240, &v)) return "muteh 0..240 min";
@@ -184,9 +184,9 @@ const char *pdx_ext_set(const char *key, const char *value)
         if ((b = onoff(value)) < 0) return "gps on|off";
         x.gps_on = (uint8_t)b;
     } else if (!strcasecmp(key, "gpspin")) {
-        /* solo pin liberi sulla S3 CAM: 14 (consigliato), 2, 3, 19, 20, 45, 46 */
+        /* only free pins on the S3 CAM: 14 (recommended), 2, 3, 19, 20, 45, 46 */
         if (!num(value, 0, 48, &v) || !(v == 14 || v == 2 || v == 3 || v == 19 || v == 20 || v == 45 || v == 46))
-            return "gpspin 14 (consigliato), 2, 3, 19, 20, 45, 46";
+            return "gpspin 14 (recommended), 2, 3, 19, 20, 45, 46";
         x.gps_pin = (uint8_t)v;
     } else if (!strcasecmp(key, "gpsloc")) {
         if ((b = onoff(value)) < 0) return "gpsloc on|off";
@@ -214,7 +214,7 @@ const char *pdx_ext_set(const char *key, const char *value)
     } else if (!strcasecmp(key, "qsotries")) {
         if (!num(value, 1, 10, &v)) return "qsotries 1..10";
         x.qso_tries = (uint8_t)v;
-    } else return "chiave sconosciuta";
+    } else return "unknown key";
     pdx_ext = x;
     return NULL;
 }

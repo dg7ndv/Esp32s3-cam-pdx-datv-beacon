@@ -1,5 +1,5 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - comprime la pagina web per il firmware (build): gzip massimo,
-data fissa, così lo stesso index.html dà sempre lo stesso file. Uso: python gzip_page.py index.html index.html.gz"""
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - compresses the web page for the firmware (build): maximum gzip,
+fixed date, so the same index.html always gives the same file. Usage: python gzip_page.py index.html index.html.gz"""
 import gzip
 import sys
 

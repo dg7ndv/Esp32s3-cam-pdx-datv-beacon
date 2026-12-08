@@ -1,8 +1,8 @@
-"""PDX Beacon Studio (IZ7PDX, GPL-3.0) - lingue dell'interfaccia.
+"""PDX Beacon Studio (IZ7PDX, GPL-3.0) - interface languages.
 
-I testi stanno in lang/<codice>.py (dizionario D: chiave -> testo, segnaposto {nome} come str.format).
-L'italiano (lang/it.py) è il riferimento: una chiave che manca in una lingua usa l'inglese, poi l'italiano.
-Stesse 12 lingue dei README.
+The texts are in lang/<code>.py (dictionary D: key -> text, {name} placeholders as in str.format).
+Italian (lang/it.py) is the reference: a key missing in a language falls back to English, then Italian.
+Same 12 languages as the READMEs.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def lang() -> str:
 
 
 def guess(system_name: str) -> str:
-    """codice dalla lingua del sistema (es. 'it_IT'); inglese se non è tra le 12"""
+    """code from the system language (e.g. 'it_IT'); English if it is not among the 12"""
     c = (system_name or "").replace("-", "_").split("_")[0].lower()
     return c if c in CODES else "en"
 
@@ -48,6 +48,6 @@ def T(key: str, **kw) -> str:
 
 
 def num(x: float, fmt: str) -> str:
-    """numero con la virgola decimale nelle lingue che la usano"""
+    """number with the decimal comma in the languages that use it"""
     s = format(x, fmt)
     return s if _lang in ("en", "ja", "zh") else s.replace(".", ",")

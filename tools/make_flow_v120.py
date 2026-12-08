@@ -1,6 +1,6 @@
-"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - diagramma di flusso del ciclo del beacon con il Parrot (v1.2.0), SVG.
+"""ESP32-S3-CAM_PDX DATV Beacon (IZ7PDX, GPL-3.0) - flow chart of the beacon cycle with the Parrot (v1.2.0), SVG.
 
-Uso: python make_flow_v120.py [-o ../docs/img/flusso_ciclo_v120.svg]
+Usage: python make_flow_v120.py [-o ../docs/img/flusso_ciclo_v120.svg]
 """
 import argparse
 from pathlib import Path
@@ -40,55 +40,55 @@ def line(pts, arrow=True, label=None, lpos=None, color="#30475a"):
         out.append(f'<text x="{lx}" y="{ly}" font-size="11.5" font-style="italic" fill="#1f5f86">{escape(label)}</text>')
 
 
-C, R = 250, 585          # colonne: principale e Parrot
-# --- accensione
-box(C, 40, 220, 40, ["ACCENSIONE"], BLUE, r=20)
+C, R = 250, 585          # columns: main and Parrot
+# --- power-on
+box(C, 40, 220, 40, ["POWER-ON"], BLUE, r=20)
 line([(C, 60), (C, 92)])
-diamond(C, 125, 190, 66, ["AUTO TX", "acceso?"])
+diamond(C, 125, 190, 66, ["AUTO TX", "on?"])
 line([(C + 95, 125), (R - 130, 125)], label="no", lpos=(C + 105, 117))
-box(R, 125, 260, 56, ["CONFIGURAZIONE (LED giallo)", "access point <QRZ>-BEACON", "pagina web http://192.168.4.1"], BLUE)
+box(R, 125, 260, 56, ["CONFIGURATION (yellow LED)", "access point <QRZ>-BEACON", "web page http://192.168.4.1"], BLUE)
 line([(R, 153), (R, 185)])
-box(R, 205, 200, 36, ["AVVIA BEACON (pagina web)"], BLUE)
+box(R, 205, 200, 36, ["START BEACON (web page)"], BLUE)
 line([(R, 223), (R, 245), (C + 130, 245), (C + 130, 268)])
-line([(C, 158), (C, 182)], label="sì", lpos=(C + 8, 175))
-box(C, 205, 250, 44, ["Attesa all'accensione (s)", "telefono collegato all'AP = annulla"], BLUE)
+line([(C, 158), (C, 182)], label="yes", lpos=(C + 8, 175))
+box(C, 205, 250, 44, ["Wait at power-on (s)", "phone connected to the AP = cancel"], BLUE)
 line([(C, 227), (C, 268)])
-# --- ciclo
-box(C, 300, 260, 60, ["MONOSCOPIO  —  TX", "H.265 640x360 (standard / video / Halloween)", "LED rosso lampeggiante"], RED)
+# --- cycle
+box(C, 300, 260, 60, ["TEST CARD  —  TX", "H.265 640x360 (standard / video / Halloween)", "red LED blinking"], RED)
 line([(C, 330), (C, 358)])
-box(C, 390, 260, 60, ["CAMERA / PiP / IMMAGINE  —  TX", "H.264 320x180 16:9, sovrimpressione", "(0 s = saltato)"], RED)
+box(C, 390, 260, 60, ["CAMERA / PiP / IMAGE  —  TX", "H.264 320x180 16:9, overlay", "(0 s = skipped)"], RED)
 line([(C, 420), (C, 448)])
-diamond(C, 485, 200, 70, ["PAUSA:", "Parrot acceso?"])
+diamond(C, 485, 200, 70, ["PAUSE:", "Parrot on?"])
 line([(C, 520), (C, 556)], label="no", lpos=(C + 8, 545))
-box(C, 585, 240, 52, ["PAUSA  —  attesa", "LED giallo (standby)"], YEL)
+box(C, 585, 240, 52, ["PAUSE  —  wait", "yellow LED (standby)"], YEL)
 line([(C, 611), (C, 1003)])
 # --- Parrot
-line([(C + 100, 485), (R - 130, 485)], label="sì", lpos=(C + 112, 477))
-box(R, 485, 260, 44, ["Riavvio con la radio pulita", "(poi ascolto per tutta la pausa)"], GREY)
+line([(C + 100, 485), (R - 130, 485)], label="yes", lpos=(C + 112, 477))
+box(R, 485, 260, 44, ["Restart with a clean radio", "(then listen for the whole pause)"], GREY)
 line([(R, 507), (R, 538)])
-box(R, 570, 260, 60, ["ASCOLTO PARROT  —  RX", "occhiate di 60 ms, frequenza ±200 kHz", "LED verde fisso: trasmetti ora"], GREEN)
+box(R, 570, 260, 60, ["PARROT LISTENING  —  RX", "60 ms glances, frequency ±200 kHz", "steady green LED: transmit now"], GREEN)
 line([(R, 600), (R, 628)])
-diamond(R, 668, 230, 76, ["DVB-S2 rilevato e", "confermato? (≥10 dB,", "2 occhiate)"])
-line([(R - 115, 668), (C + 170, 668), (C + 170, 1025), (C + 77, 1025)], label="no, fine della pausa",
+diamond(R, 668, 230, 76, ["DVB-S2 detected and", "confirmed? (≥10 dB,", "2 glances)"])
+line([(R - 115, 668), (C + 170, 668), (C + 170, 1025), (C + 77, 1025)], label="no, end of the pause",
      lpos=(C + 178, 700))
-line([(R, 706), (R, 732)], label="sì", lpos=(R + 8, 724))
-box(R, 760, 260, 52, ["Attesa di stabilizzazione (0–30 s)", "cattura di 2 s a 1 Msps"], GREEN)
+line([(R, 706), (R, 732)], label="yes", lpos=(R + 8, 724))
+box(R, 760, 260, 52, ["Settling wait (0–30 s)", "2 s capture at 1 Msps"], GREEN)
 line([(R, 786), (R, 812)])
-box(R, 840, 260, 52, ["DECODIFICA DVB-S2 SUL CHIP", "sincronismo, LDPC, TS, SDT  —  LED giallo"], YEL)
+box(R, 840, 260, 52, ["DVB-S2 DECODING ON THE CHIP", "sync, LDPC, TS, SDT  —  yellow LED"], YEL)
 line([(R, 866), (R, 888)])
-diamond(R, 922, 230, 66, ["Nominativo letto?", "LED verde veloce"])
-line([(R + 115, 922), (W - 20, 922), (W - 20, 570), (R + 132, 570)], label="no: riprova", lpos=(W - 95, 905))
-line([(R, 955), (R, 975)], label="sì", lpos=(R + 8, 970))
-box(R, 1000, 280, 50, ["QRK + riquadro (costellazione/immagine)", "salvati in RAM RTC  →  riavvio"], GREY)
+diamond(R, 922, 230, 66, ["Callsign read?", "fast green LED"])
+line([(R + 115, 922), (W - 20, 922), (W - 20, 570), (R + 132, 570)], label="no: retry", lpos=(W - 95, 905))
+line([(R, 955), (R, 975)], label="yes", lpos=(R + 8, 970))
+box(R, 1000, 280, 50, ["QRK + box (constellation/image)", "saved in RTC RAM  →  restart"], GREY)
 line([(R, 1025), (R, 1043)])
-box(R, 1070, 280, 52, ["RISPOSTA  —  TX (10–250 s)", "QSO, MER, D, RF, SR, FEC  —  LED rosso"], RED)
-# --- ciclo successivo
-box(C, 1025, 150, 36, ["ciclo successivo"], "#ffffff", r=18)
+box(R, 1070, 280, 52, ["REPLY  —  TX (10–250 s)", "QSO, MER, D, RF, SR, FEC  —  red LED"], RED)
+# --- next cycle
+box(C, 1025, 150, 36, ["next cycle"], "#ffffff", r=18)
 line([(R - 140, 1070), (C + 20, 1070), (C + 20, 1045)])
 line([(C - 75, 1025), (30, 1025), (30, 300), (C - 132, 300)])
 # --- stop
-box(C - 20, 1110, 400, 44, ["STOP in qualsiasi momento: pulsante BOOT (GPIO0 → GND)",
-                            "o un carattere sulla seriale  →  riavvio in CONFIGURAZIONE"], "#ffffff", dash=True,
+box(C - 20, 1110, 400, 44, ["STOP at any time: BOOT button (GPIO0 → GND)",
+                            "or a character on the serial port  →  restart in CONFIGURATION"], "#ffffff", dash=True,
     bold_first=False)
 
 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '

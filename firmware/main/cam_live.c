@@ -37,7 +37,7 @@ static void apply_flip(void)
 const char *pdx_cam_live_init(int fps, int kbps, bool camera)
 {
 #if CONFIG_PDX_BOARD_XIAO_S3
-    if (camera) return "camera assente (XIAO)";                     /* i pin della camera Freenove sono altri */
+    if (camera) return "camera absent (XIAO)";                     /* the Freenove camera pins are different */
 #endif
     if (camera && cam_ok) apply_flip();
     if (camera && !cam_ok) {
@@ -90,7 +90,7 @@ void pdx_cam_live_release(void)
     work = NULL;
 }
 
-/* camera ridotta a metà (media orizzontale, una riga su due) nel riquadro del PiP, con cornice bianca */
+/* camera reduced to half size (horizontal average, every other line) in the PiP box, with a white frame */
 static void pip_inset(uint8_t *dst, const uint8_t *cam)
 {
     for (int y = PIP_Y - 2; y < PIP_Y + PIP_H + 2; y++) {

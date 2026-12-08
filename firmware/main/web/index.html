@@ -267,7 +267,7 @@ small{color:var(--muted)}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-// ---- lingue: dizionario (le chiavi sono quelle degli attributi data-t e dei messaggi)
+// ---- languages: dictionary (the keys are those of the data-t attributes and of the messages)
 const FLAGS={
 it:'<svg viewBox="0 0 3 2"><path fill="#009246" d="M0 0h1v2H0z"/><path fill="#fff" d="M1 0h1v2H1z"/><path fill="#ce2b37" d="M2 0h1v2H2z"/></svg>',
 en:'<svg viewBox="0 0 60 30"><clipPath id="u"><path d="M0 0v30h60V0z"/></clipPath><g clip-path="url(#u)"><path fill="#012169" d="M0 0v30h60V0z"/><path stroke="#fff" stroke-width="6" d="M0 0l60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2" d="M0 0l60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></g></svg>',
@@ -612,15 +612,15 @@ $('def').onclick=async()=>{const j=await post('/api/defaults','');await status(t
 $('reload').onclick=()=>status(true).then(()=>msg('',''));
 $('start').onclick=async()=>{if(!confirm(t('confirm_start')))return;
  if(!await apply())return;const j=await post('/api/start','');msg(srv(j.msg),'warn');st('intx')};
-// ---- monoscopi personalizzati
+// ---- custom test cards
 function umsg(m,c){const e=$('umsg');e.textContent=m;e.className=c||''}
 const CRC=(()=>{const tb=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;tb[n]=c>>>0}return tb})();
 function crc32(a){let c=0xFFFFFFFF;for(let i=0;i<a.length;i++)c=CRC[(c^a[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
 let imgBlob=null;
 $('imgfile').onchange=async()=>{const f=$('imgfile').files[0];if(!f)return;
  const im=await createImageBitmap(f);const cv=$('prev'),g=cv.getContext('2d');
- // ritaglio centrale 16:9 ("cover"), poi RGB -> YUYV (BT.601, livelli TV)
- g.fillStyle='#000';g.fillRect(0,0,320,240);const r=Math.max(320/im.width,180/im.height),w=320/r,h=180/r;g.drawImage(im,(im.width-w)/2,(im.height-h)/2,w,h,0,30,320,180); // 16:9 nella fascia centrale trasmessa (righe 30..209)
+ // central 16:9 crop ("cover"), then RGB -> YUYV (BT.601, TV levels)
+ g.fillStyle='#000';g.fillRect(0,0,320,240);const r=Math.max(320/im.width,180/im.height),w=320/r,h=180/r;g.drawImage(im,(im.width-w)/2,(im.height-h)/2,w,h,0,30,320,180); // 16:9 in the central transmitted band (lines 30..209)
  cv.style.display='block';const px=g.getImageData(0,0,320,240).data;
  const n=320*240*2,buf=new Uint8Array(64+n),dv=new DataView(buf.buffer);let o=64;
  const Y=(r,g,b)=>16+(65.738*r+129.057*g+25.064*b)/256;
@@ -641,9 +641,9 @@ $('esup').onclick=()=>{const f=$('esfile').files[0];if(f)upload('video',f,$('esu
 async function erase(kind){if(!confirm(t('confirm_erase')))return;
  const j=await post('/api/erase?kind='+kind,'');umsg(srv(j.msg),j.ok?'ok':'bad');status(false)}
 $('imgdel').onclick=()=>erase('image');$('esdel').onclick=()=>erase('video');
-// lingua: ?lang=xx, poi quella scelta l'ultima volta, poi quella del browser, altrimenti inglese
+// language: ?lang=xx, then the one chosen last time, then the browser's, otherwise English
 let saved=null;try{saved=localStorage.getItem('lang')}catch(e){}
-// ---- telecontrollo (parte 2, T2a): testi in tutte le lingue, uniti al dizionario T
+// ---- remote control (part 2, T2a): texts in all languages, merged into the T dictionary
 const TF=['none','help','resume','off','qsy','qsy1','qsy2','qsy3','qsy4','qsy5','qsy6','lvldn','lvlup','srnext','status','monostd','monousr','cam','safe','reboot','test','wifi'];
 const TT={
 it:{tele_toff:'Beacon spento dal telecontrollo (BEACON OFF: solo ascolto). Togli la spunta per riaccenderlo.',tele_base:'QSY attivo, frequenza base:',s_tele:'Telecontrollo (toni sub-audio CH00–CH20)',tele_on:'Telecontrollo acceso: esegue i comandi dei nominativi autorizzati',tele_calls:'Nominativi autorizzati',tele_calls_note:'Si confronta il nominativo base letto nella SDT: IZ7PDX vale anche per IZ7PDX/P e IZ7PDX/B. Vuoto = libero.',tele_ch:'Canale → funzione',tele_qsy:'Frequenze per il QSY (MHz, 0 = non usata)',tele_ret:'Ritorno alla frequenza base dopo (ore senza comandi, 0 = mai)',tele_pin:'PIN nel fornitore SDT (4–8 caratteri, vuoto = invariato, - = nessuno)',tele_safe:'Configurazione sicura:',tele_safe_b:'Usa la configurazione applicata come sicura',tele_nosafe:'non salvata',tele_note:'Un comando vale solo se i toni sono riconosciuti e il nominativo della SDT è autorizzato. La risposta mostra il comando accanto al QRK, poi il comando viene eseguito. QSY in due passi: il canale QSY elenca F1–F6, poi entro 120 s il canale della frequenza scelta. Il Parrot ascolta sempre: un beacon spento (BEACON OFF) si riaccende con RIPRENDI.',tele_w_nocall:'⚠ Telecontrollo acceso senza nominativi autorizzati: nessun comando verrà eseguito.',tele_w_off:'⚠ C\'è BEACON OFF ma nessun canale RIPRENDI: il beacon spento non si potrebbe riaccendere da remoto.',tele_w_qsy:'⚠ Canali QSY F1–F6 senza un canale QSY: non saranno mai validi.',tele_safe_ok:'Configurazione sicura salvata.',
@@ -670,7 +670,7 @@ ar:{tele_toff:'المنارة مطفأة بالتحكم عن بُعد (BEACON OF
 fn_none:'— لا شيء',fn_help:'HELP: قائمة الأوامر ثم استماع 30 ثانية',fn_resume:'RESUME: إعادة تشغيل والدورة فورًا',fn_off:'BEACON OFF: بلا إرسال، استماع فقط',fn_qsy:'QSY: قائمة الترددات F1–F6',fn_qsyn:'QSY إلى F{n}',fn_lvldn:'المستوى −3 dB',fn_lvlup:'المستوى +3 dB',fn_srnext:'معدل الرموز التالي (125→250→333→500)',fn_status:'حالة المنارة',fn_monostd:'صورة الاختبار القياسية',fn_monousr:'صورة اختبار مخصّصة',fn_cam:'الكاميرا تشغيل/إيقاف في الدورة',fn_safe:'الإعداد الآمن',fn_reboot:'إعادة تشغيل اللوحة',fn_test:'اختبار النغمات (S/N والمستويات)',fn_wifi:'WIFI SETUP: نقطة اتصال ولوحة التحكم لمدة 10 دقائق، ثم كما كان'}};
 for(const l in TT)Object.assign(T[l],TT[l]);
 SRV.push(['configurazione sicura salvata','tele_safe_ok']);
-// costruzione dei campi (una volta)
+// building the fields (once)
 for(let i=0;i<10;i++){const e=document.createElement('input');e.name='tcall'+i;e.id='tcall'+i;e.maxLength=15;e.placeholder=(i+1)+'.';e.autocapitalize='characters';e.style.direction='ltr';$('tcalls').appendChild(e)}
 for(let i=0;i<21;i++){const b=document.createElement('b');b.textContent='CH'+String(i).padStart(2,'0');b.style.direction='ltr';const s=document.createElement('select');s.name='tch'+i;s.id='tch'+i;
  for(const f of TF){const o=document.createElement('option');o.value=f;s.appendChild(o)}s.onchange=teleWarn;$('tchs').append(b,s)}
@@ -693,7 +693,7 @@ $('tele').onchange=teleWarn;for(let i=0;i<10;i++)$('tcall'+i).oninput=teleWarn;
 {const _body=body;body=()=>{const d=_body();d.set('tele',$('tele').checked?'on':'off');d.set('toff',$('toff').checked?'on':'off');return d}}
 {const _sl=setLang;setLang=l=>{_sl(l);teleLabels()}}
 $('telesafe').onclick=async()=>{if(!await apply())return;const j=await post('/api/telesafe','');msg(srv(j.msg),j.ok?'ok':'bad');status(true)};
-// ---- schede della pagina e sequencer dei relè (15/11; testi it/en, le altre lingue usano l'inglese)
+// ---- page tabs and relay sequencer (15/11; texts it/en, the other languages use English)
 const TS={
 it:{tab_b:'BEACON',tab_t:'TELECONTROLLO',tab_s:'STAZIONE / PA',s_seq:'Sequencer PTT e relè (PA esterno)',seq_on:'Sequencer acceso: i relè seguono TX e RX',
  seq_k1:'K1 PTT IN (ESP → ingresso PA)',seq_k2:'K2 PTT OUT (antenna → uscita PA)',seq_k3:'K3 Preamplificatore 1 (acceso in RX)',seq_k4:'K4 Preamplificatore 2 (acceso in RX)',seq_k5:'K5 EXTRA (TX: ultimo acceso e primo spento)',
@@ -733,7 +733,7 @@ for(const id of['seqk5','seqd1','seqd2','seqd3','seqd4'])$(id).addEventListener(
 {const _body=body;body=()=>{const d=_body();d.set('seq',$('seq').checked?'on':'off');for(let k=1;k<=5;k++)d.set('seqen'+k,$('seqen'+k).checked?'on':'off');return d}}
 {const _sl=setLang;setLang=l=>{_sl(l);seqLabels()}}
 $('seqtest').onclick=async()=>{if(!await apply())return;const j=await post('/api/seqtest','');msg(srv(j.msg),j.ok?'ok':'bad');status(true)};
-// ---- correzione del quarzo (15/11)
+// ---- crystal correction (15/11)
 const TX2={
 it:{s_xtal:'Correzione del quarzo (frequenza TX e RX)',xtal_on:'Correzione accesa',xtal_p0:'Errore del quarzo p0 (ppm, + = scheda troppo alta)',xtal_tref:'Temperatura di riferimento (°C)',
  xtal_c1:'Coefficiente c1 (ppm/°C)',xtal_c2:'Coefficiente c2 (ppm/°C²)',xtal_now:'Adesso:',
@@ -746,7 +746,7 @@ function xtalNow(x){$('xtalnow').textContent=(x.t>-90?x.t.toFixed(1)+' °C  ':''
 function fillXtal(x){if(!x)return;$('xtal').checked=!!x.on;$('xtalp0').value=x.p0;$('xtaltref').value=x.tref;$('xtalc1').value=x.c1;$('xtalc2').value=x.c2;xtalNow(x)}
 {const _fill=fill;fill=c=>{_fill(c);fillXtal(c.xtal)}}
 {const _body=body;body=()=>{const d=_body();d.set('xtal',$('xtal').checked?'on':'off');return d}}
-// ---- avviso della camera che non parte (30/11): al suo posto va in aria il monoscopio standard
+// ---- warning for a camera that does not start (30/11): the standard test card goes on air in its place
 const TX3={
 it:{camerr:'⚠ Nell\'ultimo ciclo la camera non è partita ({w}, {n} volte di fila): al suo posto è andato in aria il monoscopio standard.'},
 en:{camerr:'⚠ In the last cycle the camera did not start ({w}, {n} times in a row): the standard test card went on air in its place.'},
@@ -757,7 +757,7 @@ for(const l in TX3)if(T[l])Object.assign(T[l],TX3[l]);
 let lastCamErr=null;
 function showCamErr(){const e=$('camerr'),c=lastCamErr;e.style.display=c?'block':'none';if(c)e.textContent=t('camerr').replace('{w}',c.why).replace('{n}',c.n)}
 {const _sl=setLang;setLang=l=>{_sl(l);showCamErr()}}
-// ---- 30/11: microSD, Parrot Muto, Wi-Fi cliente, ora/GPS, slot sincronizzati, QSO automatico
+// ---- 30/11: microSD, Parrot Mute, Wi-Fi client, time/GPS, synchronized slots, automatic QSO
 const TX4={
 it:{tab_n:'RETE / SLOT',o_sd:'scaletta microSD (a rotazione)',
  s_mute:'Parrot Muto',mute:'Parrot Muto: niente ciclo, solo ascolto; risponde a chi trasmette sulla mia frequenza e con il mio SR',muten:'Risposte QRK di fila (1–10)',muteh:'Stesso QRZ ignorato per (min, 0–240)',mutetol:'Tolleranza SR (%)',
@@ -798,7 +798,7 @@ en:{tab_n:'NETWORK / SLOTS',o_sd:'microSD playlist (rotating)',
  sd_note:'.bin files made with PDX Beacon Studio, up to 4 MB each. Alternatively copy them with the PC card reader into the <b>beacon</b> folder of the microSD (FAT32). USB upload is not recommended: too slow.',
  o_mute_mode:'Silent Parrot: listening',o_slot_mode:'synchronised slots',o_np_mode:'cycle pause: network',o_slot_notime:'slots: time unknown'}};
 for(const l in TX4)if(T[l])Object.assign(T[l],TX4[l]);
-// 01/12/2026: sezioni nuove in tutte le lingue + russo (12 lingue come il beacon C5)
+// 01/12/2026: new sections in all languages + Russian (12 languages like the C5 beacon)
 const TX5={
 de:{tab_b:"BAKE",tab_t:"FERNSTEUERUNG",tab_s:"STATION / PA",s_seq:"PTT-Sequenzer und Relais (externe PA)",seq_on:"Sequenzer ein: die Relais folgen TX und RX",seq_k1:"K1 PTT IN (ESP → PA-Eingang)",seq_k2:"K2 PTT OUT (Antenne → PA-Ausgang)",seq_k3:"K3 Vorverstärker 1 (in RX ein)",seq_k4:"K4 Vorverstärker 2 (in RX ein)",seq_k5:"K5 EXTRA (TX: zuletzt ein, zuerst aus)",seq_k5tx:"TX (PA-Versorgung)",seq_k5rx:"RX (wie Vorverstärker)",seq_hang:"Zurück auf RX nach TX (ms, 0–3000)",seq_d1:"d1: Vorverstärker aus → K2 (ms)",seq_d2:"d2: K2 → K1 (ms)",seq_d3:"d3: K1 → K5 (ms)",seq_d4:"d4: letztes Relais → HF (ms)",seq_txh:"RX → TX:",seq_rxh:"TX → RX:",seq_rf:"HF",seq_rfoff:"HF aus",seq_pre:"Vorverstärker aus",seq_preon:"Vorverstärker ein",seq_test:"RELAISTEST (TX 2 s, ohne HF)",seq_tested:"Relaistest ausgeführt",seq_off:"Sequenzer aus: einschalten und übernehmen",seq_note:"Ausgänge aktiv HIGH an eine optogekoppelte Schnittstelle (z. B. PC817 mit 330 Ω). An jeden Ausgang einen 10-kΩ-Pull-down: bei ausgeschalteter oder neu startender Platine müssen die Relais in Ruhe sein = RX mit ausgeschalteter PA. Die Bake startet zwischen RX und TX neu: vorher kehrt sie geordnet auf RX zurück. Die HF startet erst nach d4.",
 s_xtal:"Quarzkorrektur (TX- und RX-Frequenz)",xtal_on:"Korrektur ein",xtal_p0:"Quarzfehler p0 (ppm, + = Platine zu hoch)",xtal_tref:"Bezugstemperatur (°C)",xtal_c1:"Koeffizient c1 (ppm/°C)",xtal_c2:"Koeffizient c2 (ppm/°C²)",xtal_now:"Jetzt:",xtal_note:"Der 40-MHz-Quarz des S3 verschiebt TX und Parrot-Empfang gemeinsam (1 ppm = 2,4 kHz bei 2,4 GHz). Fehler = p0 + c1·(T−Tref) + c2·(T−Tref)², T = Chiptemperatur; angewendet bei jeder Abstimmung (Beginn jedes Segments, jeder Blick). Die eingestellte Frequenz bleibt die wahre.",

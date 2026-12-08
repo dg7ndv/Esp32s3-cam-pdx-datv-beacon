@@ -1,160 +1,160 @@
-# Telecontrollo del beacon con coppie di toni sub-audio (parte 2)
+# Beacon remote control with sub-audio tone pairs (part 2)
 
-Obiettivo: comandare a distanza un beacon in modo Parrot con l'audio di una normale trasmissione DATV (Portsdown 4 o
-qualsiasi altro trasmettitore), senza collegamenti dati. Il beacon riceve la stazione come già fa il Parrot. Se nell'audio
-trova la coppia di toni di un canale e il nominativo della stazione (SDT) è tra quelli autorizzati:
+Goal: control a beacon in Parrot mode remotely with the audio of an ordinary DATV transmission (Portsdown 4 or
+any other transmitter), without data links. The beacon receives the station as the Parrot already does. If it finds in the
+audio the tone pair of a channel and the station's callsign (SDT) is among the authorized ones:
 
-1. trasmette la risposta con il QRK e, in evidenza, il comando riconosciuto (es. **OK CH05 BEACON OFF IN 10 SECONDS**);
-2. subito dopo la risposta esegue la funzione abbinata al canale.
+1. it transmits the reply with the QRK and, highlighted, the recognized command (e.g. **OK CH05 BEACON OFF IN 10 SECONDS**);
+2. right after the reply it executes the function assigned to the channel.
 
-L'abbinamento canale → funzione e la lista dei nominativi autorizzati si impostano dalla dashboard.
+The channel → function assignment and the list of authorized callsigns are set from the dashboard.
 
-## Stato
+## Status
 
-| Fase | Contenuto | Stato |
+| Phase | Content | Status |
 |---|---|---|
-| **T0** | piano dei toni, generatore, riconoscitore e banco di prova sul PC | [OK TESTATO sul PC] 1050/1050 |
-| **T1** | decodifica dell'audio ricevuto (AAC/MP2) e riconoscimento in C sull'ESP32-S3, sulla cattura del Parrot | [OK TESTATO sulla scheda B, senza RF] |
-| T2 | tabella canali → funzioni, lista QRZ autorizzati, menu della dashboard | da fare |
-| T3 | risposta con il comando in evidenza ed esecuzione dopo la risposta | da fare |
-| T4 | prova in RF con CH00 (TX dell'utente con l'audio attivo) | da fare |
+| **T0** | tone plan, generator, recognizer and test bench on the PC | [OK TESTED on the PC] 1050/1050 |
+| **T1** | decoding of the received audio (AAC/MP2) and recognition in C on the ESP32-S3, on the Parrot capture | [OK TESTED on board B, without RF] |
+| T2 | channel → function table, list of authorized QRZ, dashboard menu | to do |
+| T3 | reply with the highlighted command and execution after the reply | to do |
+| T4 | RF test with CH00 (user's TX with the audio active) | to do |
 
-## I toni
+## The tones
 
-Sette toni della serie CTCSS: **91,5 · 110,9 · 127,3 · 141,3 · 162,2 · 192,8 · 210,7 Hz**. Sono stati scelti perché:
-- distano almeno 7 Hz dalle armoniche della rete elettrica (50 e 60 Hz);
-- doppi, tripli, somme e differenze di due toni cadono ad almeno 8 Hz da un terzo tono (il ronzio e la distorsione di un
-  canale non ne imitano un altro);
-- tra due toni vicini ci sono almeno 14 Hz.
+Seven tones of the CTCSS series: **91.5 · 110.9 · 127.3 · 141.3 · 162.2 · 192.8 · 210.7 Hz**. They were chosen because:
+- they are at least 7 Hz from the mains harmonics (50 and 60 Hz);
+- doubles, triples, sums and differences of two tones fall at least 8 Hz from a third tone (the hum and distortion of one
+  channel do not imitate another);
+- between two neighbouring tones there are at least 14 Hz.
 
-Ogni canale è una **coppia** di toni presenti insieme. Con 7 toni si ottengono esattamente 21 coppie, cioè 21 canali:
-**CH00** (canale di prova) e **CH01–CH20**.
+Each channel is a **pair** of tones present together. With 7 tones you get exactly 21 pairs, i.e. 21 channels:
+**CH00** (test channel) and **CH01–CH20**.
 
-| Canale | Toni (Hz) | Canale | Toni (Hz) | Canale | Toni (Hz) |
+| Channel | Tones (Hz) | Channel | Tones (Hz) | Channel | Tones (Hz) |
 |---|---|---|---|---|---|
-| CH00 | 91,5 + 110,9 | CH07 | 110,9 + 141,3 | CH14 | 127,3 + 210,7 |
-| CH01 | 91,5 + 127,3 | CH08 | 110,9 + 162,2 | CH15 | 141,3 + 162,2 |
-| CH02 | 91,5 + 141,3 | CH09 | 110,9 + 192,8 | CH16 | 141,3 + 192,8 |
-| CH03 | 91,5 + 162,2 | CH10 | 110,9 + 210,7 | CH17 | 141,3 + 210,7 |
-| CH04 | 91,5 + 192,8 | CH11 | 127,3 + 141,3 | CH18 | 162,2 + 192,8 |
-| CH05 | 91,5 + 210,7 | CH12 | 127,3 + 162,2 | CH19 | 162,2 + 210,7 |
-| CH06 | 110,9 + 127,3 | CH13 | 127,3 + 192,8 | CH20 | 192,8 + 210,7 |
+| CH00 | 91.5 + 110.9 | CH07 | 110.9 + 141.3 | CH14 | 127.3 + 210.7 |
+| CH01 | 91.5 + 127.3 | CH08 | 110.9 + 162.2 | CH15 | 141.3 + 162.2 |
+| CH02 | 91.5 + 141.3 | CH09 | 110.9 + 192.8 | CH16 | 141.3 + 192.8 |
+| CH03 | 91.5 + 162.2 | CH10 | 110.9 + 210.7 | CH17 | 141.3 + 210.7 |
+| CH04 | 91.5 + 192.8 | CH11 | 127.3 + 141.3 | CH18 | 162.2 + 192.8 |
+| CH05 | 91.5 + 210.7 | CH12 | 127.3 + 162.2 | CH19 | 162.2 + 210.7 |
+| CH06 | 110.9 + 127.3 | CH13 | 127.3 + 192.8 | CH20 | 192.8 + 210.7 |
 
-Perché toni bassi e non ultrasuoni: l'AAC a 32–48 kbit/s dei trasmettitori DATV taglia sopra circa 8–10 kHz, mentre i
-toni tra 90 e 210 Hz passano intatti in AAC e in MP2. A −24 dBFS, sotto un programma normale, su un altoparlante piccolo
-sono appena udibili.
+Why low tones and not ultrasound: the AAC at 32–48 kbit/s of DATV transmitters cuts above about 8–10 kHz, while the
+tones between 90 and 210 Hz pass intact in AAC and in MP2. At −24 dBFS, under a normal program, on a small loudspeaker
+they are barely audible.
 
-## Come si producono e si trasmettono
+## How they are produced and transmitted
 
-Strumenti in `tools/subtone/` (Python 3 con numpy; ffmpeg per video e formati diversi dal WAV):
+Tools in `tools/subtone/` (Python 3 with numpy; ffmpeg for video and formats other than WAV):
 
 ```
 cd tools/subtone
-python make_subtone.py --table                                   tabella dei canali
+python make_subtone.py --table                                   channel table
 python make_subtone.py --all -o ../out/subtones                  CH00.wav ... CH20.wav
-python make_subtone.py --ch 0 --video mio.mp4 -o ../out/mix      video con i toni nell'audio
-python make_subtone.py --ch 0 --mix musica.wav -o ../out/mix     audio proprio + toni (WAV)
-python subtone_detect.py ../out/mix/mio_CH00.mp4                 verifica: quale canale c'è nel file
+python make_subtone.py --ch 0 --video mio.mp4 -o ../out/mix      video with the tones in the audio
+python make_subtone.py --ch 0 --mix musica.wav -o ../out/mix     your own audio + tones (WAV)
+python subtone_detect.py ../out/mix/mio_CH00.mp4                 verification: which channel is in the file
 ```
 
-- **WAV di soli toni**: 48 kHz, 16 bit, mono, 10 s, −24 dBFS per tono. In 10 s ogni tono fa un numero intero di cicli,
-  quindi il file **si ripete in loop senza clic**. Pesano circa 1 MB l'uno e saranno allegati alla release (non nel
+- **Tones-only WAV**: 48 kHz, 16 bit, mono, 10 s, −24 dBFS per tone. In 10 s every tone makes a whole number of cycles,
+  so the file **repeats in a loop without clicks**. They weigh about 1 MB each and will be attached to the release (not in the
   repository).
-- **Video con i toni** (`--video`): il video è copiato senza ricodifica; all'audio originale si sommano i toni.
-- **Pulizia del programma**: quando si mixa (`--mix`, `--video`), all'audio del programma viene tolta la banda sotto
-  280 Hz, così voce e musica non coprono i toni. Su altoparlanti piccoli quasi non si sente. Si può disattivare con
-  `--no-clean`, ma è sconsigliato (vedi i risultati).
+- **Video with the tones** (`--video`): the video is copied without re-encoding; the tones are added to the original audio.
+- **Program cleaning**: when mixing (`--mix`, `--video`), the band below 280 Hz is removed from the program audio,
+  so voice and music do not mask the tones. On small loudspeakers it is hardly noticeable. It can be disabled with
+  `--no-clean`, but this is not recommended (see the results).
 
-Per trasmettere il comando, la coppia di toni deve essere presente **per tutta la trasmissione** verso il beacon: il Parrot
-la cerca nella sua cattura di 2 s, che parte dopo l'attesa di stabilizzazione. Modi possibili:
-- **Portsdown 4 o altro trasmettitore DATV**: il WAV del canale in loop sull'ingresso audio (dal PC o dal telefono), oppure
-  un video preparato con `--video` come sorgente. Il trasmettitore deve avere **l'audio attivo**: la cattura del
-  Portsdown 4 usata finora per il Parrot non aveva nessuna traccia audio. [DA VERIFICARE sul Portsdown 4: sorgente audio e
+To transmit the command, the tone pair must be present **for the whole transmission** towards the beacon: the Parrot
+looks for it in its 2 s capture, which starts after the settling wait. Possible ways:
+- **Portsdown 4 or another DATV transmitter**: the channel WAV in a loop on the audio input (from the PC or the phone), or
+  a video prepared with `--video` as the source. The transmitter must have **the audio active**: the Portsdown 4
+  capture used so far for the Parrot had no audio track at all. [TO BE VERIFIED on the Portsdown 4: audio source and
   codec]
-- **Da un altro beacon**: monoscopio preparato con `make_es.py --audio CH05.wav` (o con un audio mixato).
+- **From another beacon**: test card prepared with `make_es.py --audio CH05.wav` (or with a mixed audio).
 
-## Come il beacon riconosce il canale
+## How the beacon recognizes the channel
 
-Lo stesso algoritmo è in Python (`tools/subtone/subtone.py`, per il PC e lo Studio) e in C sull'ESP32-S3
-(`firmware/main/subtone_det.c`, dalla fase T1), con risultati identici:
+The same algorithm is in Python (`tools/subtone/subtone.py`, for the PC and the Studio) and in C on the ESP32-S3
+(`firmware/main/subtone_det.c`, from phase T1), with identical results:
 
-0. sulla scheda (`firmware/main/tele_audio.c`): dal TS ricostruito dal Parrot si leggono PAT e PMT, si prende il primo
-   audio (AAC ADTS o MPEG audio/MP2; l'AAC LATM non è gestito), si ricompongono i PES integri (un PES con un pacchetto
-   perso o errato si scarta e l'audio ricomincia da capo come nuovo tratto), si decodifica con `esp_audio_codec` e si
-   analizza il **tratto continuo più lungo**;
-1. audio decodificato (48 kHz o altra frequenza) → filtro passa-basso FIR a 300 Hz, calcolato solo sui campioni d'uscita
-   → circa 1 kHz;
-2. finestra di Hann su tutto il tratto (minimo 0,9 s, al massimo i ~2 s della cattura) e, a parte, sulle due metà;
-3. Goertzel sui 7 toni; il rumore è la mediana della potenza a ±4–9 Hz da ogni tono;
-4. canale valido se:
-   - esattamente due toni hanno S/N ≥ 12 dB e il terzo sta almeno 8 dB sotto il più debole dei due;
-   - i **livelli** dei due toni differiscono di non più di 15 dB (fino alla T0 si confrontavano gli S/N: con un rumore
-     diverso sotto i due toni scartava coppie di toni uguali) e superano −60 dBFS;
-   - gli stessi due toni hanno S/N ≥ 8 dB in tutte e due le metà della cattura (una nota o una voce che per caso cade su
-     due toni non dura tutta la cattura).
+0. on the board (`firmware/main/tele_audio.c`): from the TS rebuilt by the Parrot, PAT and PMT are read, the first
+   audio stream is taken (AAC ADTS or MPEG audio/MP2; LATM AAC is not handled), the intact PES are reassembled (a PES with a
+   lost or wrong packet is discarded and the audio starts again from scratch as a new segment), it is decoded with `esp_audio_codec` and the
+   **longest continuous segment** is analyzed;
+1. decoded audio (48 kHz or another rate) → FIR low-pass filter at 300 Hz, computed only on the output samples
+   → about 1 kHz;
+2. Hann window over the whole segment (minimum 0.9 s, at most the ~2 s of the capture) and, separately, over the two halves;
+3. Goertzel on the 7 tones; the noise is the median of the power at ±4–9 Hz from each tone;
+4. valid channel if:
+   - exactly two tones have S/N ≥ 12 dB and the third is at least 8 dB below the weaker of the two;
+   - the **levels** of the two tones differ by no more than 15 dB (up to T0 the S/N were compared: with a different
+     noise under the two tones it discarded pairs of equal tones) and exceed −60 dBFS;
+   - the same two tones have S/N ≥ 8 dB in both halves of the capture (a note or a voice that by chance falls on
+     two tones does not last the whole capture).
 
-## Sicurezza
+## Security
 
-- Il comando vale solo se il **nominativo letto dalla SDT** (nome del servizio, come per il QSO del Parrot) è nella lista
-  dei QRZ autorizzati impostata dalla dashboard.
-- Il telecontrollo si può disattivare del tutto dalla dashboard; ogni canale si può lasciare senza funzione.
-- Il beacon tiene un registro degli ultimi comandi ricevuti (canale, QRZ, MER, ora), visibile nella dashboard.
-- La risposta dichiara sempre in aria il comando riconosciuto, prima di eseguirlo.
+- The command is valid only if the **callsign read from the SDT** (service name, as for the Parrot QSO) is in the list
+  of authorized QRZ set from the dashboard.
+- Remote control can be disabled altogether from the dashboard; every channel can be left without a function.
+- The beacon keeps a log of the last commands received (channel, QRZ, MER, time), visible in the dashboard.
+- The reply always declares on the air the recognized command, before executing it.
 
-## Risultati della fase T0 (07/11/2026, solo PC)
+## Results of phase T0 (07/11/2026, PC only)
 
-`python tools/subtone/test_t0.py`: ogni prova passa da un vero encoder audio dentro un TS (ffmpeg): **AAC 32 kbit/s mono**
-come il beacon, **AAC 128 kbit/s stereo**, **MP2 192 kbit/s stereo** come molti trasmettitori DATV. Poi si decodifica e si
-prende una finestra di 1,9 s in un punto qualsiasi, come la cattura del Parrot. Programmi sotto i toni: silenzio, tono da
-1 kHz del beacon, rumore rosa, voce sintetica (fondamentale che scivola tra 100 e 180 Hz, cioè armoniche che attraversano
-tutti i toni), musica del monoscopio di Halloween.
+`python tools/subtone/test_t0.py`: every test goes through a real audio encoder inside a TS (ffmpeg): **AAC 32 kbit/s mono**
+like the beacon, **AAC 128 kbit/s stereo**, **MP2 192 kbit/s stereo** like many DATV transmitters. Then it is decoded and a
+1.9 s window is taken at an arbitrary point, like the Parrot capture. Programs under the tones: silence, 1 kHz tone of the
+beacon, pink noise, synthetic voice (fundamental gliding between 100 and 180 Hz, i.e. harmonics that cross all
+the tones), music of the Halloween test card.
 
-| Prova | Esito |
+| Test | Result |
 |---|---|
-| 21 canali a −24 dBFS su rumore rosa e voce, AAC 32k | tutti riconosciuti |
-| Livello minimo riconosciuto, CH00 e CH20, 5 programmi × 3 codec | fino a −48 dBFS (−36 dBFS nel caso peggiore: rumore rosa in AAC 128k) |
-| Falsi allarmi: 930 finestre senza toni con programmi **grezzi** | nessuno |
-| Un tono solo / tre toni | nessun canale |
-| Totale | **1050 controlli, 0 errori** |
+| 21 channels at −24 dBFS on pink noise and voice, AAC 32k | all recognized |
+| Minimum recognized level, CH00 and CH20, 5 programs × 3 codecs | down to −48 dBFS (−36 dBFS in the worst case: pink noise in AAC 128k) |
+| False alarms: 930 windows without tones with **raw** programs | none |
+| A single tone / three tones | no channel |
+| Total | **1050 checks, 0 errors** |
 
-Informativo (microfono dal vivo, **senza** pulizia del programma, AAC 32k): con voce forte servono toni a −18/−24 dBFS,
-con la musica −24/−30 dBFS. Per questo i file da trasmettere si preparano con `make_subtone`, che pulisce il programma.
+Informational (live microphone, **without** program cleaning, AAC 32k): with a loud voice tones at −18/−24 dBFS are needed,
+with music −24/−30 dBFS. This is why the files to be transmitted are prepared with `make_subtone`, which cleans the program.
 
-Prova completa sul percorso reale: video di Halloween → `make_subtone --video` (CH00, −24 dBFS) → TS H.264 + AAC 32k →
-`subtone_detect.py`: CH00 in ogni finestra, livelli letti −23,8 / −24,4 dBFS. Lo stesso video senza toni: nessun canale
-(la musica ha una nota forte proprio a 110,9 Hz, scartata perché è un tono solo).
+Full test on the real path: Halloween video → `make_subtone --video` (CH00, −24 dBFS) → H.264 + AAC 32k TS →
+`subtone_detect.py`: CH00 in every window, levels read −23.8 / −24.4 dBFS. The same video without tones: no channel
+(the music has a strong note exactly at 110.9 Hz, discarded because it is a single tone).
 
-Correzioni fatte durante la fase: la verifica nelle due metà richiedeva lo stesso canale completo e scartava catture buone
-(ora chiede solo i due toni in ogni metà); con il solo tono da 1 kHz in AAC 128k il fondo sotto i 300 Hz è a −104 dBFS
-e qualunque briciola di arrotondamento sembrava un tono (ora c'è la soglia assoluta di −60 dBFS).
+Corrections made during the phase: the check in the two halves required the same complete channel and discarded good captures
+(now it asks only for the two tones in each half); with only the 1 kHz tone in AAC 128k the floor below 300 Hz is at −104 dBFS
+and any crumb of rounding looked like a tone (now there is the absolute threshold of −60 dBFS).
 
-## Risultati della fase T1 (08/11/2026, scheda B, senza RF)
+## Results of phase T1 (08/11/2026, board B, without RF)
 
-Firmware di prova `v1.3.0-dev-T1` (v1.2.0 + `subtone_det.c` + `tele_audio.c` + `esp_audio_codec`) sulla scheda B. Dopo
-ogni decodifica del Parrot (QSO, `PARROTDEC`) la seriale stampa una riga `TONI …`; per ora **solo riconoscimento,
-nessuna azione** (le azioni sono T2/T3). Comandi di prova: `TONETEST <ch> <dBFS> [s] [rumore dBFS]` (toni sintetici nel
-riconoscitore C), `TONEDEC` (di nuovo sull'ultimo TS decodificato). Collaudo: `python tools/subtone/t1_board_test.py COM5`.
+Test firmware `v1.3.0-dev-T1` (v1.2.0 + `subtone_det.c` + `tele_audio.c` + `esp_audio_codec`) on board B. After
+every Parrot decode (QSO, `PARROTDEC`) the serial port prints a `TONI …` line; for now **recognition only,
+no action** (the actions are T2/T3). Test commands: `TONETEST <ch> <dBFS> [s] [noise dBFS]` (synthetic tones in the
+C recognizer), `TONEDEC` (again on the last decoded TS). Acceptance test: `python tools/subtone/t1_board_test.py COM5`.
 
-**Quanto audio serve** (`tools/subtone/test_t1_window.py`, PC): la cattura del Parrot dura 2 s e l'audio utile è meno.
-Con toni a −24/−36 dBFS sotto programmi forti, 3 codec: finestra 1,0 s → 99,3 % riconosciuti, 1,2 s → 99,6 %,
-1,5 s → 99,9 %, 1,9 s → 99,8 %; falsi allarmi **0** su oltre 2000 finestre per durata. Minimo sulla scheda: 0,9 s.
+**How much audio is needed** (`tools/subtone/test_t1_window.py`, PC): the Parrot capture lasts 2 s and the useful audio is less.
+With tones at −24/−36 dBFS under strong programs, 3 codecs: window 1.0 s → 99.3 % recognized, 1.2 s → 99.6 %,
+1.5 s → 99.9 %, 1.9 s → 99.8 %; false alarms **0** over 2000 windows per duration. Minimum on the board: 0.9 s.
 
-| Prova sulla scheda | Esito |
+| Test on the board | Result |
 |---|---|
-| TONETEST: 10 casi (canali, −24…−40 dBFS, 0,6–1,9 s, rumore fino a −10 dBFS, toni a −70 dBFS) | 10/10 come atteso; S/N e livelli **identici al Python** (es. 77,1/77,1 dB, −24,07/−24,14 dBFS) |
-| Cattura DVB-S2 333 kS 3/4 Es/N0 10 dB, CH00 −24 dBFS, AAC 32k | QSO IZ7PDX + **CH00**, 1,80 s di audio, S/N 58/55 dB |
-| Idem, CH13 sotto rumore rosa −20 dBFS rms ripulito, AAC 64k | **CH13**, 1,36 s, S/N 44/40 dB |
-| Idem, nessun tono, rumore rosa grezzo, AAC 32k | **nessun canale** |
-| Idem, CH20 −30 dBFS, **MP2** 128k | **CH20**, 1,50 s, S/N 70/70 dB |
+| TONETEST: 10 cases (channels, −24…−40 dBFS, 0.6–1.9 s, noise down to −10 dBFS, tones at −70 dBFS) | 10/10 as expected; S/N and levels **identical to the Python** (e.g. 77.1/77.1 dB, −24.07/−24.14 dBFS) |
+| DVB-S2 capture 333 kS 3/4 Es/N0 10 dB, CH00 −24 dBFS, AAC 32k | QSO IZ7PDX + **CH00**, 1.80 s of audio, S/N 58/55 dB |
+| Same, CH13 under cleaned pink noise −20 dBFS rms, AAC 64k | **CH13**, 1.36 s, S/N 44/40 dB |
+| Same, no tone, raw pink noise, AAC 32k | **no channel** |
+| Same, CH20 −30 dBFS, **MP2** 128k | **CH20**, 1.50 s, S/N 70/70 dB |
 
-Tempi sulla scheda: estrazione + decodifica + riconoscimento 180–230 ms (contro 20–60 s della decodifica DVB-S2).
-Catture: `tools/subtone/make_t1_captures.py` (usa `tools/parrot/s2_synth.py --audio`).
+Times on the board: extraction + decoding + recognition 180–230 ms (against 20–60 s for the DVB-S2 decoding).
+Captures: `tools/subtone/make_t1_captures.py` (uses `tools/parrot/s2_synth.py --audio`).
 
-Da fare prima della T4: catture con pacchetti persi (più tratti di audio), audio a 44,1 kHz, verifica del codec audio del
-Portsdown 4 dell'utente (deve trasmettere con l'audio attivo).
+To do before T4: captures with lost packets (several audio segments), 44.1 kHz audio, check of the audio codec of the
+user's Portsdown 4 (it must transmit with the audio active).
 
-## Funzioni proposte per i canali (da decidere nella fase T2)
+## Proposed functions for the channels (to be decided in phase T2)
 
-BEACON OFF tra N secondi · riprendi il ciclo · monoscopio STD / VIDEO / IMMAGINE / DATI IN TEMPO REALE · SR 333 / 500 kS ·
-livello −3 dB / +3 dB · Parrot OFF · riavvio · solo QRK (nessuna azione, per la prova). CH00 resta il canale di prova:
-risponde "OK CH00 TEST" senza eseguire nulla.
+BEACON OFF in N seconds · resume the cycle · test card STD / VIDEO / IMAGE / LIVE DATA · SR 333 / 500 kS ·
+level −3 dB / +3 dB · Parrot OFF · restart · QRK only (no action, for testing). CH00 remains the test channel:
+it replies "OK CH00 TEST" without executing anything.

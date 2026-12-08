@@ -51,7 +51,7 @@ void pdx_ovl_text_band(uint8_t *yuyv, int w, int h, int x, int y, int bw, const 
             for (int gx = 0; gx < 8; gx++) {
                 const int px = x + 4 + i * 8 + gx;
                 if (!(g[gy] & (0x80 >> gx)) || px < 0 || px >= w) continue;
-                yuyv[((size_t)py * w + px) * 2] = 16;                     /* luminanza nera */
+                yuyv[((size_t)py * w + px) * 2] = 16;                     /* black luminance */
             }
         }
     }
