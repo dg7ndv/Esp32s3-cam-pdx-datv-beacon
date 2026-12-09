@@ -174,14 +174,15 @@ class Konsole(QWidget):
     def baue_statuszeile(self):
         zeile = QHBoxLayout()
         self.st = {}
-        for key, titel in (("bake", "Bake"), ("funk", "Funk"), ("parrot", "Parrot"), ("erkannt", "Erkannt")):
+        for key, titel in (("bake", "Bake"), ("funk", "Funk"), ("parrot", "Parrot"), ("erkannt", "Erkannt"),
+                             ("wlan", "WLAN")):
             l = QLabel()
             l.setAlignment(Qt.AlignCenter)
             l.setMinimumHeight(34)
             self.st[key] = (titel, l)
             zeile.addWidget(l, 1)
         self.stand = {"bake": ("nicht verbunden", "grau"), "funk": ("AUS", "grau"), "parrot": ("?", "grau"),
-                      "erkannt": ("-", "grau")}
+                      "erkannt": ("-", "grau"), "wlan": ("aus", "grau")}
         self.erkannt_call = ""
         self.status_zeigen()
         return zeile
@@ -243,6 +244,19 @@ class Konsole(QWidget):
         elif t.startswith("CFG Parrot "):
             an = t.startswith("CFG Parrot ON")
             self.status_setzen("parrot", "AN" if an else "AUS", "gruen" if an else "grau")
+        m = re.match(r'WEB fixed network "(.*)": page at (http://\S+)', t)
+        if m:
+            self.status_setzen("wlan", f"{m.group(2)} (Netz {m.group(1)})", "gruen")
+        elif t.startswith("WEB access point active:"):
+            self.status_setzen("wlan", "AP " + t.split(": ", 1)[1] + " (SSID <Rufzeichen>-BEACON)", "gruen")
+        elif t.startswith("WEB access point off"):
+            self.status_setzen("wlan", "aus", "grau")
+        elif t.startswith("WEB fixed network not reached"):
+            self.status_setzen("wlan", "Netz nicht erreicht, Fallback-AP", "gelb")
+        elif t.startswith("WEB connecting to the network"):
+            self.status_setzen("wlan", "verbindet ...", "gelb")
+        elif t.startswith("WEB phone connected"):
+            self.status_setzen("wlan", self.stand["wlan"][0].split(" (Handy")[0] + " (Handy verbunden)", "gruen")
         m = re.match(r"PARROT callsign (\S+) acquired", t)
         if m:
             self.erkannt_call = m.group(1)
@@ -623,6 +637,7 @@ class Konsole(QWidget):
                                 (z1, "Speichern (SAVE)", lambda: self.sende("SAVE")),
                                 (z2, "Standardwerte", self.standard), (z2, "WIFI ON", lambda: self.sende("WIFI ON")),
                                 (z2, "WIFI OFF", lambda: self.sende("WIFI OFF")),
+                                (z2, "Sichere Konfig speichern (TELESAFE)", lambda: self.sende("TELESAFE")),
                                 (z3, "INFO", lambda: self.sende("INFO")),
                                 (z3, "BEACON starten", self.beacon_umschalten),
                                 (z3, "TELEOFF", lambda: self.sende("TELEOFF"))):
