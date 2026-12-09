@@ -1,6 +1,36 @@
 # ESP32-S3-CAM_PDX DATV Beacon
 
-> **Translated derivative (EN) by DG7NDV** of the original by IZ7PDX / Photoluis, GPL-3.0 — see [NOTICE.md](NOTICE.md). Extra tools: [`console/`](console/).
+> ## Extended version DG7NDV · Erweiterte Version DG7NDV
+>
+> **English.** This is a fork of the **ESP32-S3-CAM DVB-S2 DATV beacon v1.3.0** by **Luigi D'Arcangelo, IZ7PDX
+> (Photoluis)**. Our heartfelt thanks to the author: building a complete DVB-S2 transmitter, with video, coding and
+> modulation, on a single ESP32-S3 board, and releasing it as open source under GPL-3.0, is an outstanding piece of work.
+> What was added here (the firmware logic is **not** changed):
+> - **English throughout:** the source code and its comments, all status messages and prompts of the serial console,
+>   the tools and the docs are translated into English (Italian originals such as `README_it.md` are left untouched).
+> - **USB console with a GUI** ([`console/`](console/), PyQt5): auto-detects the USB serial port and connects, status
+>   line (beacon active, TX/RX, parrot mode, callsign recognised, Wi-Fi address), all settings in one form, one click to
+>   apply + save + reload, slot memory, buttons for Parrot, receive test, SD card, time, slots, QSO, remote control and
+>   Wi-Fi setup, a coloured log and a local TCP API. The GUI labels are in German.
+> - Tested on one ESP32-S3-CAM board only; the experimental v1.3.0 functions (remote control, QSO, SD) are not all
+>   tested with the GUI. See [NOTICE.md](NOTICE.md) for credits and licence.
+>
+> **Deutsch.** Dies ist ein Fork der **ESP32-S3-CAM DVB-S2 DATV-Bake v1.3.0** von **Luigi D'Arcangelo, IZ7PDX
+> (Photoluis)**. Ein herzliches Dankeschön an den Autor: Einen kompletten DVB-S2-Sender mit Video, Codierung und
+> Modulation auf einer einzigen ESP32-S3-Platine zu bauen und als Open Source unter GPL-3.0 freizugeben, ist eine
+> großartige Leistung. Was hier ergänzt wurde (die Logik der Firmware ist **nicht** verändert):
+> - **Alles auf Englisch:** Quelltext samt Kommentaren, alle Statusmeldungen und Ausgaben der seriellen Konsole,
+>   Werkzeuge und Doku sind ins Englische übersetzt (italienische Originale wie `README_it.md` bleiben unverändert).
+> - **USB-Konsole mit Oberfläche** ([`console/`](console/), PyQt5): findet den USB-Port und verbindet sich selbst,
+>   Statuszeile (Bake aktiv, TX/RX, Parrot-Modus, Rufzeichen erkannt, WLAN-Adresse), alle Einstellungen in einem
+>   Formular, ein Klick übernimmt, speichert und lädt neu, Slot-Speicher, Knöpfe für Parrot, Empfangstest, SD-Karte,
+>   Zeit, Slots, QSO, Fernsteuerung und WLAN-Setup, farbiges Log und eine lokale TCP-API. Die Beschriftung ist deutsch.
+> - Getestet nur mit einer ESP32-S3-CAM-Platine; die experimentellen v1.3.0-Funktionen (Fernsteuerung, QSO, SD) sind
+>   mit der Oberfläche nicht alle getestet. Dank und Lizenz stehen in [NOTICE.md](NOTICE.md).
+>
+> ![DG7NDV console / Konsole (Wi-Fi address and network name hidden)](docs/img/konsole_gui.png)
+>
+> *Screenshot: settings form on the left, status line on top, serial log on the right. / Bildschirmfoto: Einstellungen links, Statuszeile oben, serielles Log rechts.*
 
 *English · [Italiano](README_it.md)*
 
