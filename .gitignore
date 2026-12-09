@@ -39,3 +39,5 @@ Thumbs.db
 
 # test captures of the PARROT mode
 tools/parrot/out/
+console/beacon_konsole.json
+console/__pycache__/

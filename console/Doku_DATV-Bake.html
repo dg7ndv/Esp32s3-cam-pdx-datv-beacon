@@ -25,7 +25,7 @@
 <body>
 <main>
 <h1>ESP32-S3-CAM DATV-Bake: Konsole, Befehle und Hilfsskripte</h1>
-<p class="muted">Projektordner: <code>/home/dg7ndv/sdr/Esp32s3-cam-pdx-datv-beacon_v1.3.0_de/console/</code> · Firmware v1.3.0 (IZ7PDX, GPL-3.0) · Stand 2026-12-08</p>
+<p class="muted">Projektordner: <code>console/</code> · Firmware v1.3.0 (IZ7PDX, GPL-3.0) · Stand 2026-12-08</p>
 
 <div class="warn"><strong>Nur für lizenzierte Funkamateure:</strong> Senden nur auf den erlaubten Frequenzen und mit der erlaubten Leistung, immer mit Bandpassfilter (oder Dummy-Load) am Ausgang. Eine Bake, die selbst antwortet (Parrot), ist eine automatische Station.</div>
 
@@ -40,7 +40,7 @@
 <h2>2. Die Konsole <code>beacon_konsole.py</code></h2>
 <p>Qt-Oberfläche, die die Webseite nachbildet: Alle Einstellungen gehen als <code>SET &lt;Schlüssel&gt; &lt;Wert&gt;</code> per USB an die Bake. Starter: <code>beacon_konsole.desktop</code> (Desktop und Anwendungsmenü).</p>
 <ul>
-  <li><strong>Port:</strong> Die GUI merkt sich den zuletzt benutzten Port (<code>beacon_konsole.json</code>) und findet das Board sonst selbst. Das Board hängt abwechselnd am CH340 (<code>usb-1a86_USB_Serial…</code>) und am nativen USB (<code>…1C:29:04:31:07:4C</code>). Der Port wird ohne DTR/RTS geöffnet.</li>
+  <li><strong>Port:</strong> Die GUI merkt sich den zuletzt benutzten Port (<code>beacon_konsole.json</code>) und findet das Board sonst selbst. Das Board hängt abwechselnd am CH340 (<code>usb-1a86_USB_Serial…</code>) und am nativen USB. Der Port wird ohne DTR/RTS geöffnet.</li>
   <li><strong>Einstellungen:</strong> Rufzeichen, Locator, Frequenz, Symbolrate, FEC, Pegel, Autostart und Wartezeit, Zeiten für Monoskop, Kamera und Pause, Quelle, Kameramodus, PiP-Hintergrund, Einblendung, Telemetrie, LED, Kamera spiegeln, Mixer, DC-Korrektur, AP-Passwort.</li>
   <li><strong>Aus Gerät lesen</strong> holt <code>CONFIG</code> und füllt das Formular. <strong>Übernehmen</strong> sendet alle Werte als <code>SET</code>. <strong>Speichern (SAVE)</strong> sichert sie dauerhaft im Flash des Boards.</li>
   <li><strong>Parrot-Bereich:</strong> Schalter, Pause, Antwortdauer und Wartezeit vor der Aufnahme. Eine Zeile zeigt den Zyklus und die Antwortzeit und warnt bei einer Pause unter 30 s. „Zuhören testen“ sendet <code>PARROT</code>, die letzte <code>PARROT</code>-Zeile erscheint als Status.</li>
@@ -188,7 +188,7 @@ python3 md2pdf.py --presentazioni                                # Präsentation
 </ul>
 <p><strong>Auch auf Englisch:</strong> die Dokumente in <code>docs/</code> (<code>PROGETTO.md</code>, <code>MONOSCOPIO.md</code>, <code>PARROT*.md</code>, <code>PUBBLICAZIONE.md</code>, <code>DIFFUSIONE.md</code>, <code>TEST_*.md</code>, <code>RELEASE_v*.md</code>, <code>ANTENNA_IPEX.md</code>), <code>CHANGELOG.md</code>, die Kommentare in <code>sdkconfig.defaults</code>, <code>partitions.csv</code> und <code>.gitignore</code>, das PDF <code>docs/ESP32-S3-CAM_PDX_DATV_Beacon.pdf</code> (neu aus der englischen Doku erzeugt). Die Dateinamen (zum Beispiel <code>PROGETTO.md</code>) habe ich nicht geändert, weil Verweise darauf zeigen.</p>
 <p><strong>Bewusst italienisch geblieben:</strong> <code>README_it.md</code>, <code>INSTALL_it.md</code>, <code>PARROT_GUIDE_it.md</code>, die italienische Präsentation <code>PRESENTAZIONE_it.md</code> und das italienische Beispiel für Social Media in <code>DIFFUSIONE.md</code>. Sie sind Sprachfassungen. Die Präsentations-PDFs in <code>docs/presentazione/</code> sind unverändert.</p>
-<p><strong>Gebaut:</strong> ESP-IDF v6.1 liegt in <code>/home/dg7ndv/esp/esp-idf</code> (Umgebung laden: <code>. ~/esp/esp-idf/export.sh</code>). Der Build der englischen Quellen klappt (<code>cd Esp32s3-cam-pdx-datv-beacon/firmware; idf.py build</code>). Ergebnis im Ordner <code>image_en/</code>:</p>
+<p><strong>Gebaut:</strong> ESP-IDF v6.1 liegt in <code>~/esp/esp-idf</code> (Umgebung laden: <code>. ~/esp/esp-idf/export.sh</code>). Der Build der englischen Quellen klappt (<code>cd Esp32s3-cam-pdx-datv-beacon/firmware; idf.py build</code>). Ergebnis im Ordner <code>image_en/</code>:</p>
 <ul>
 <li><code>ESP32-S3-CAM_PDX_DATV_Beacon_v1.2.0_en_full.bin</code>: komplettes Image (Bootloader, Partitionen, Firmware, Standard-Testbild, PiP-Hintergrund), schreiben bei <code>0x0</code>. Löscht Einstellungen und eigene Bilder.</li>
 <li><code>beacon_app_en_v1.2.0.bin</code>: nur die Firmware, schreiben bei <code>0x10000</code>. Behält die Einstellungen.</li>
@@ -198,7 +198,7 @@ python3 md2pdf.py --presentazioni                                # Präsentation
 <h2>6. Geräte und Dateien</h2>
 <table>
 <tr><th>Was</th><th>Wo</th></tr>
-<tr><td>Board (ESP32-S3-CAM, GooUuu)</td><td>MAC <code>1C:29:04:31:07:4C</code>, 16 MB Flash, in <code>/home/dg7ndv/batch/Device.txt</code></td></tr>
+<tr><td>Board (ESP32-S3-CAM, GooUuu)</td><td>16 MB Flash</td></tr>
 <tr><td>Konsole, Icon, Starter</td><td><code>beacon_konsole.py</code>, <code>icon_zeichnen.py</code>, <code>beacon_konsole.desktop</code>, <code>beacon_konsole_icon_*.png</code></td></tr>
 <tr><td>Repo (heruntergeladen)</td><td><code>Esp32s3-cam-pdx-datv-beacon/</code> (Firmware, Doku, tools)</td></tr>
 <tr><td>Konfigurationsplätze, Port, Logs</td><td><code>slots.json</code>, <code>beacon_konsole.json</code>, <code>logs/</code></td></tr>

@@ -2,8 +2,8 @@
 Type=Application
 Name=DATV-Bake Konsole
 Comment=Serielle Konsole fuer die ESP32-S3-CAM DATV-Bake
-Exec=/home/dg7ndv/sdr/Esp32s3-cam-pdx-datv-beacon_v1.3.0_de/console/beacon_konsole.py
-Icon=/home/dg7ndv/sdr/Esp32s3-cam-pdx-datv-beacon_v1.3.0_de/console/beacon_konsole_icon_256.png
+Exec=/PFAD/ZUM/REPO/console/beacon_konsole.py
+Icon=/PFAD/ZUM/REPO/console/beacon_konsole_icon_256.png
 Terminal=false
 Categories=HamRadio;Utility;
 StartupWMClass=beacon_konsole
