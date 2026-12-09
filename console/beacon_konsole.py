@@ -12,7 +12,7 @@ import sys
 import time
 
 import serial
-from PyQt5.QtCore import QThread, QTimer, pyqtSignal
+from PyQt5.QtCore import Qt, QThread, QTimer, pyqtSignal
 from PyQt5.QtGui import QCursor, QIcon, QTextCursor
 from PyQt5.QtNetwork import QHostAddress, QTcpServer
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox,
@@ -67,6 +67,9 @@ ERW_GRUPPEN = (
 # Abfragebefehle ohne Senden; SENDEBEFEHLE senden auf Funk und fragen vorher nach
 ABFRAGEN = ("SDINFO", "TIME", "SLOTINFO", "QSOLOG", "EXT", "TELE", "XTAL", "SEQ")
 SENDEBEFEHLE = ("MUTE", "SLOTRUN", "TELEOFF", "NETPAUSE")
+# Farben der Statuszeile: Name -> (Hintergrund, Schrift)
+STATUS_FARBEN = {"grau": ("#b8bec4", "#303840"), "gruen": ("#2e9e4f", "#ffffff"), "rot": ("#d62828", "#ffffff"),
+                 "gelb": ("#f2c230", "#3a2f00"), "blau": ("#3a7bd5", "#ffffff")}
 FECS = ["1/2", "3/5", "2/3", "3/4", "4/5", "5/6", "8/9", "9/10"]
 
 
@@ -159,12 +162,95 @@ class Konsole(QWidget):
         mitte.addLayout(rechts, 1)
         lay = QVBoxLayout(self)
         lay.addWidget(self.kopf)
+        lay.addLayout(self.baue_statuszeile())
         lay.addLayout(oben)
         lay.addLayout(mitte, 1)
         self.ports_laden()
         self.status = QLabel("")
         lay.addWidget(self.status)
         self.api_starten()
+
+    # ---------- Statuszeile (Bake / Funk / Parrot / Erkannt) ----------
+    def baue_statuszeile(self):
+        zeile = QHBoxLayout()
+        self.st = {}
+        for key, titel in (("bake", "Bake"), ("funk", "Funk"), ("parrot", "Parrot"), ("erkannt", "Erkannt")):
+            l = QLabel()
+            l.setAlignment(Qt.AlignCenter)
+            l.setMinimumHeight(34)
+            self.st[key] = (titel, l)
+            zeile.addWidget(l, 1)
+        self.stand = {"bake": ("nicht verbunden", "grau"), "funk": ("AUS", "grau"), "parrot": ("?", "grau"),
+                      "erkannt": ("-", "grau")}
+        self.erkannt_call = ""
+        self.status_zeigen()
+        return zeile
+
+    def status_setzen(self, key, text, farbe):
+        if self.stand.get(key) != (text, farbe):
+            self.stand[key] = (text, farbe)
+            self.status_zeigen()
+
+    def status_zeigen(self):
+        for key, (titel, l) in self.st.items():
+            text, farbe = self.stand[key]
+            bg, fg = STATUS_FARBEN[farbe]
+            l.setText(f"{titel}: {text}")
+            l.setStyleSheet(f"background:{bg}; color:{fg}; font-weight:bold; font-size:12pt; border-radius:5px; padding:2px 8px;")
+
+    def status_aus_zeile(self, t):
+        """Leitet aus den Ausgabezeilen der Bake ab, was sie gerade tut (TX/RX, Modus, Parrot, erkanntes Rufzeichen)."""
+        m = re.match(r"BEACON cycle (\d+): .*? ([\d.]+) MHz SR (\d+) kS FEC (\S+)", t)
+        if t.startswith("BEACON start"):
+            self.status_setzen("bake", "Zyklus laeuft", "gruen")
+        elif m:
+            self.status_setzen("bake", f"Zyklus {m.group(1)}", "gruen")
+            self.status_setzen("funk", f"TX {m.group(2)} MHz SR {m.group(3)} FEC {m.group(4)}", "rot")
+        elif t.startswith("TX ON "):
+            self.status_setzen("bake", "Testsendung", "rot")
+            self.status_setzen("funk", "TX " + " ".join(t.split()[2:5]), "rot")
+        elif t.startswith(("BEACON TX OFF", "TX OFF")):
+            self.status_setzen("funk", "AUS (Pause/Ende)", "grau")
+        elif t.startswith("BEACON pause"):
+            if "Parrot listening" in t:
+                self.status_setzen("bake", "Pause, Parrot hoert", "gelb")
+                self.status_setzen("funk", "RX (hoert zu)", "gruen")
+            else:
+                self.status_setzen("bake", "Pause", "gelb")
+                self.status_setzen("funk", "AUS", "grau")
+        elif t.startswith("PARROT listening on"):
+            self.status_setzen("funk", "RX (hoert zu)", "gruen")
+        elif t.startswith("PARROT reply "):
+            self.status_setzen("bake", "Parrot antwortet", "rot")
+            self.status_setzen("funk", "TX (Antwort)", "rot")
+        elif t.startswith("MUTE Mute Parrot"):
+            self.status_setzen("bake", "Parrot stumm", "gelb")
+            self.status_setzen("funk", "RX (dauerhaft)", "gruen")
+        elif t.startswith("TELE BEACON OFF"):
+            self.status_setzen("bake", "BEACON OFF (Fernsteuerung)", "gelb")
+            self.status_setzen("funk", "RX (hoert zu)", "gruen")
+        elif t.startswith("SLOT ") and " UTC slot " in t:
+            tx = "(TX," in t
+            self.status_setzen("bake", "Slot-Betrieb", "gelb")
+            self.status_setzen("funk", "TX (Slot)" if tx else "RX (Slot)", "rot" if tx else "gruen")
+        elif t.startswith("AUTO TX in") or t.startswith("AUTO TX ON"):
+            self.status_setzen("bake", t[:26], "gelb")
+            self.status_setzen("funk", "AUS", "grau")
+        elif t.startswith(("BEACON stopped", "AUTO TX cancelled", "PARROT listening stopped", "MUTE listening stopped",
+                           "SLOT stopped", "TELE listening stopped", "BEACON pause stopped")) or t.startswith("=== "):
+            self.status_setzen("bake", "Konfigurationsmodus", "blau")
+            self.status_setzen("funk", "AUS", "grau")
+        elif t.startswith("CFG Parrot "):
+            an = t.startswith("CFG Parrot ON")
+            self.status_setzen("parrot", "AN" if an else "AUS", "gruen" if an else "grau")
+        m = re.match(r"PARROT callsign (\S+) acquired", t)
+        if m:
+            self.erkannt_call = m.group(1)
+            self.status_setzen("erkannt", f"{m.group(1)} {time.strftime('%H:%M:%S')}", "gruen")
+        elif t.startswith(("PARROT no callsign read", "PARROT end of listening")) and not self.erkannt_call:
+            self.status_setzen("erkannt", "-", "grau")
+        elif t.startswith("PARROT signal"):
+            self.status_setzen("erkannt", "Signal, lese Rufzeichen ...", "gelb")
 
     # ---------- Oberflaeche ----------
     def baue_einstellungen(self):
@@ -608,6 +694,7 @@ class Konsole(QWidget):
             self.sendestatus(True)
         elif text.startswith(("BEACON stopped", "AUTO TX cancelled", "=== ", "--- getrennt")):
             self.sendestatus(False)
+        self.status_aus_zeile(text)
         if text.startswith("CFG SR ") or text.startswith("CFG Parrot "):
             self.parse(text)
         elif text.startswith(("EXT ", "TELE ON", "TELE OFF")):
@@ -717,6 +804,9 @@ class Konsole(QWidget):
         self.leser.fehler.connect(self.verloren)
         self.leser.start()
         self.btn_verbinden.setText("Trennen")
+        self.erkannt_call = ""
+        self.status_setzen("bake", "verbunden", "blau")
+        self.status_setzen("erkannt", "-", "grau")
         self.zeigen(f"--- verbunden: {name}")
         self.einstellungen_schreiben(port=name, auto_verbinden=self.chk_auto.isChecked(),
                                      autostart_abbrechen=self.chk_stopp.isChecked())
@@ -748,6 +838,8 @@ class Konsole(QWidget):
                 pass
             self.ser = None
         self.btn_verbinden.setText("Verbinden")
+        self.status_setzen("bake", "nicht verbunden", "grau")
+        self.status_setzen("funk", "AUS", "grau")
         self.zeigen("--- getrennt")
 
     # ---------- Befehle ----------

@@ -1,0 +1,30 @@
+{
+ "0": {
+  "call": "DG7NDV",
+  "loc": "JN59MH",
+  "freq": "2375.000",
+  "sr": "333",
+  "fec": "3/4",
+  "level": "-7.5",
+  "auto": "on",
+  "wait": "10",
+  "mono": "2",
+  "cam": "60",
+  "pause": "30",
+  "monosrc": "LIVE",
+  "cammode": "FULL",
+  "pipbg": "STD",
+  "ovl": "on",
+  "telem": "on",
+  "led": "MIN",
+  "camh": "off",
+  "camv": "off",
+  "parrot": "on",
+  "preply": "60",
+  "pstab": "3",
+  "lo": "0.000",
+  "xvtr": "SUM",
+  "dci": "0",
+  "dcq": "0"
+ }
+}
