@@ -28,6 +28,8 @@
 > - Getestet nur mit einer ESP32-S3-CAM-Platine; die experimentellen v1.3.0-Funktionen (Fernsteuerung, QSO, SD) sind
 >   mit der Oberfläche nicht alle getestet. Dank und Lizenz stehen in [NOTICE.md](NOTICE.md).
 >
+> **Buttons and how to start Parrot mode / Knöpfe und Parrot-Modus starten: [console/README.md](console/README.md)**
+>
 > ![DG7NDV console / Konsole (Wi-Fi address and network name hidden)](docs/img/konsole_gui.png)
 >
 > *Screenshot: settings form on the left, status line on top, serial log on the right. / Bildschirmfoto: Einstellungen links, Statuszeile oben, serielles Log rechts.*
