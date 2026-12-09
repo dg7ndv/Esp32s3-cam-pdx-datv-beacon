@@ -574,11 +574,15 @@ class Konsole(QWidget):
             self.zeigen(f"--- Platz {n + 1} ins Formular geladen (nicht verbunden: nichts an die Bake gesendet)")
             return
         # ein Klick: alle Werte an die Bake (SET), dauerhaft speichern (SAVE) und zur Kontrolle zuruecklesen (CONFIG)
+        lief = self.sendet   # jede Eingabe stoppt die Sendung: lief die Bake vorher im Zyklus, wird er danach wieder gestartet
         if not self.uebernehmen():
             return
         self.sende("SAVE")
         self.sende("CONFIG")
         self.zeigen(f"--- Platz {n + 1} geladen, an die Bake gesendet und gespeichert (SAVE)")
+        if lief:
+            self.sende("BEACON")
+            self.zeigen("--- Bake lief vorher: Zyklus wird wieder gestartet (BEACON)")
 
     def werte_setzen(self, w):
         def c(k, widget):
