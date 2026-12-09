@@ -204,7 +204,7 @@ void pdx_seq_print(void)
     for (int k = 0; k < PDX_SEQ_N; k++)
         printf("K%d %s GPIO%d %s%s%s | ", k + 1, NAME[k], (int)PIN[k], pdx_seq.en >> k & 1u ? "used" : "not used",
                k == K5 ? (pdx_seq.k5_mode == PDX_SEQ_K5_TX ? " (TX)" : " (RX)") : "", out >> k & 1u ? " ON" : "");
-    printf("d1..d4 %u %u %u %u ms | return to RX after %u ms | stato %s\n", pdx_seq.d_ms[0], pdx_seq.d_ms[1],
+    printf("d1..d4 %u %u %u %u ms | return to RX after %u ms | state %s\n", pdx_seq.d_ms[0], pdx_seq.d_ms[1],
            pdx_seq.d_ms[2], pdx_seq.d_ms[3], pdx_seq.hang_ms, st_tx ? "TX" : "RX");
 }
 
