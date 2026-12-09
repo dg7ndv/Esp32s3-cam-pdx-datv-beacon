@@ -523,7 +523,7 @@ class Konsole(QWidget):
 
     # ---------- Konfig-Speicherplaetze ----------
     def baue_slots(self):
-        g = QGroupBox("Konfigurationen (Klick: leer = speichern, belegt = laden; S = speichern)")
+        g = QGroupBox("Konfigurationen (Klick: leer = speichern, belegt = laden, uebernehmen und SAVE; S = speichern)")
         lay = QHBoxLayout(g)
         self.slot_knoepfe = []
         for i in range(ANZAHL_SLOTS):
@@ -570,7 +570,15 @@ class Konsole(QWidget):
             self.slot_speichern(n)
             return
         self.werte_setzen(self.slots[str(n)])
-        self.zeigen(f"--- Platz {n + 1} geladen (noch nicht am Geraet: 'Uebernehmen' und 'Speichern (SAVE)')")
+        if not self.ser:
+            self.zeigen(f"--- Platz {n + 1} ins Formular geladen (nicht verbunden: nichts an die Bake gesendet)")
+            return
+        # ein Klick: alle Werte an die Bake (SET), dauerhaft speichern (SAVE) und zur Kontrolle zuruecklesen (CONFIG)
+        if not self.uebernehmen():
+            return
+        self.sende("SAVE")
+        self.sende("CONFIG")
+        self.zeigen(f"--- Platz {n + 1} geladen, an die Bake gesendet und gespeichert (SAVE)")
 
     def werte_setzen(self, w):
         def c(k, widget):
@@ -917,9 +925,10 @@ class Konsole(QWidget):
             paare.append(("appass", self.appass.text()))
         for k, v in paare:
             if not self.sende(f"SET {k} {v}"):
-                return
+                return False
             time.sleep(0.08)
         self.zeigen("--- Werte gesendet; mit 'Speichern (SAVE)' dauerhaft sichern")
+        return True
 
     # ---------- CONFIG-Zeile in die Felder uebernehmen ----------
     def parse(self, t):
