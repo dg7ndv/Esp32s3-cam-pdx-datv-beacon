@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DATV-Bake Konsole Hilfe</title>
+<style>
+  :root { --bg:#fff; --fg:#1d2330; --muted:#5a6475; --line:#d9dee8; --acc:#1f5fbf; --code:#f2f4f8; --warn:#c0392b; --ok:#2e7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181f; --fg:#e4e8ef; --muted:#9aa5b8; --line:#2b3342; --acc:#6aa5ff; --code:#1d2430; --warn:#ff7a6b; --ok:#6fcf7a; } }
+  * { box-sizing:border-box; }
+  body { background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,sans-serif; margin:0; }
+  main { max-width:960px; margin:0 auto; padding:20px 16px 70px; }
+  h1 { font-size:1.7rem; margin:.2rem 0; }
+  h2 { margin-top:2.4rem; border-bottom:1px solid var(--line); padding-bottom:.25rem; }
+  h3 { margin-top:1.5rem; }
+  code { background:var(--code); padding:.1em .35em; border-radius:4px; font-size:.92em; }
+  pre { background:var(--code); padding:12px; border-radius:6px; overflow-x:auto; font-size:.88rem; line-height:1.45; }
+  img { max-width:100%; height:auto; border:1px solid var(--line); border-radius:6px; display:block; margin:.6rem 0; }
+  figure { margin:1rem 0; } figcaption { color:var(--muted); font-size:.9rem; }
+  table { border-collapse:collapse; width:100%; margin:.6rem 0; display:block; overflow-x:auto; }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
+  th { background:var(--code); }
+  .warn { border-left:4px solid var(--warn); background:var(--code); padding:8px 12px; margin:1rem 0; }
+  .note { border-left:4px solid var(--acc); background:var(--code); padding:8px 12px; margin:1rem 0; }
+  .tx { color:var(--warn); font-weight:600; } .no { color:var(--ok); }
+  .muted { color:var(--muted); }
+  a { color:var(--acc); }
+  nav.top { position:sticky; top:0; background:var(--bg); border-bottom:1px solid var(--line); padding:8px 0; display:flex; gap:12px; flex-wrap:wrap; align-items:center; z-index:2; }
+  nav.top button { font:inherit; padding:4px 12px; border:1px solid var(--acc); background:var(--bg); color:var(--acc); border-radius:5px; cursor:pointer; }
+  nav.top button[aria-pressed="true"] { background:var(--acc); color:var(--bg); }
+  body.de [lang="en"], body.en [lang="de"] { display:none; }
+  ol li, ul li { margin:.25rem 0; }
+</style>
+</head>
+<body class="de">
+<main>
+<nav class="top" aria-label="Sprache / Language">
+  <button type="button" id="b-de" aria-pressed="true">Deutsch</button>
+  <button type="button" id="b-en" aria-pressed="false">English</button>
+  <span class="muted">Konsole v1.3.0 · DG7NDV · Firmware IZ7PDX (GPL-3.0)</span>
+</nav>
+
+<!-- ======================= DEUTSCH ======================= -->
+<div lang="de">
+<h1>Hilfe: DATV-Bake Konsole</h1>
+<p>Die Konsole (<code>console/beacon_konsole.py</code>, PyQt5) steuert die ESP32-S3-CAM DVB-S2-Bake (Firmware v1.3.0 von IZ7PDX / Photoluis)
+über USB. Alle Einstellungen stehen in einem Formular, die Ausgabe der Bake erscheint farbig im Log. Die Beschriftung ist deutsch,
+Befehle und Log sind englisch.</p>
+<div class="warn"><strong>Wichtig:</strong> <span class="tx">BEACON starten</span>, <span class="tx">PARROT-MODUS</span>, <span class="tx">MUTE</span> und
+<span class="tx">SLOTRUN</span> lassen die Bake <strong>senden</strong> (Standard 2375 MHz). Nur mit passender Last/Antenne und eigenem Rufzeichen benutzen.
+Jede Eingabe auf der seriellen Schnittstelle stoppt eine laufende Aussendung.</div>
+
+<h2>1 · Überblick</h2>
+<figure><img src="../docs/img/konsole_gui.png" alt="Gesamtansicht der Konsole">
+<figcaption>Gesamtansicht (WLAN-Adresse und Netzname im Bild verdeckt): oben Statuszeile, links Einstellungen, rechts das Log.</figcaption></figure>
+
+<h2>2 · Start und Verbinden</h2>
+<ol>
+<li>Starten: <code>python3 console/beacon_konsole.py</code> oder das Desktop-Icon „DATV-Bake Konsole“.</li>
+<li>Die Liste zeigt die gefundenen Ports, <code>/dev/ttyUSB*</code> (CH340) zuerst. Port wählen, <strong>Verbinden</strong>.</li>
+<li><strong>Beim Start verbinden</strong> öffnet den zuletzt benutzten Port beim Programmstart selbst.</li>
+<li><strong>Autostart der Bake abbrechen</strong> (Standard an): Beim Öffnen des Ports startet die Bake neu (CH340) und würde nach 10 s von selbst senden.
+Die Konsole schickt nach 2,5 s eine Eingabe, die das verhindert. Die Bake bleibt im <em>Konfigurationsmodus</em>.</li>
+</ol>
+<pre>&gt;&gt; CONFIG
+CFG SR 333 kS | auto ON | freq 2375.000 MHz | FEC 3/4 | level -7.5 dB | ...
+CFG Parrot ON: listening in the pauses, reply 60 s, settling 3 s</pre>
+<div class="note">Ist der Port belegt (anderes Programm, alte Konsole), meldet die Konsole einen Fehler. Das andere Programm zuerst schließen.</div>
+
+<h2>3 · Statuszeile</h2>
+<figure><img src="hilfe_img/statuszeile.png" alt="Statuszeile"></figure>
+<table>
+<tr><th>Feld</th><th>Bedeutung</th></tr>
+<tr><td><strong>Bake</strong></td><td>Konfigurationsmodus (blau), Zyklus läuft (grün), Pause (gelb), Testsendung/Parrot antwortet (rot), Slot-Betrieb, <em>BEACON OFF</em> bei Fernsteuerung</td></tr>
+<tr><td><strong>Funk</strong></td><td><span class="tx">TX</span> mit Frequenz, SR und FEC, <span class="no">RX</span> (hört zu) oder AUS</td></tr>
+<tr><td><strong>Parrot</strong></td><td>AN oder AUS (aus der Konfiguration)</td></tr>
+<tr><td><strong>Erkannt</strong></td><td>Rufzeichen der Gegenstation mit Uhrzeit, wenn der Parrot es gelesen hat</td></tr>
+<tr><td><strong>WLAN</strong></td><td>Adresse der Web-Seite der Bake: Access Point <code>http://192.168.4.1</code> oder die Heimnetz-IP</td></tr>
+</table>
+
+<h2>4 · Einstellungen und Knöpfe</h2>
+<figure><img src="hilfe_img/einstellungen.png" alt="Einstellungsformular"><figcaption>Einstellungsformular (Ausschnitt): Rufzeichen, Locator, Frequenz, SR, FEC, Pegel, Zyklus, Kamera, LED, Mixer.</figcaption></figure>
+<figure><img src="hilfe_img/knoepfe.png" alt="Knopfleiste unten"><figcaption>Knopfleiste unten.</figcaption></figure>
+<table>
+<tr><th>Knopf</th><th>Aktion</th><th>Sendet</th></tr>
+<tr><td>Aus Gerät lesen</td><td><code>CONFIG</code>: holt die Werte aus der Bake ins Formular</td><td class="no">nein</td></tr>
+<tr><td>Übernehmen</td><td>schickt alle Werte als <code>SET …</code> (nur im RAM, noch nicht gespeichert)</td><td class="no">nein</td></tr>
+<tr><td>Speichern (SAVE)</td><td>speichert die übernommenen Werte dauerhaft in der Bake</td><td class="no">nein</td></tr>
+<tr><td>Standardwerte</td><td><code>DEFAULTS</code> nach Rückfrage, danach <code>CONFIG</code></td><td class="no">nein</td></tr>
+<tr><td>WIFI ON / WIFI OFF</td><td>Access Point <code>&lt;RUFZEICHEN&gt;-BEACON</code> bzw. Heimnetz ein/aus (siehe 8)</td><td class="no">nein</td></tr>
+<tr><td>Sichere Konfig speichern (TELESAFE)</td><td>legt die aktuelle Konfiguration als Rückfall für die Fernsteuerung ab (Kanal CH17)</td><td class="no">nein</td></tr>
+<tr><td>INFO</td><td>Version, Chip-Temperatur, Zeit, RAM</td><td class="no">nein</td></tr>
+<tr><td><strong>BEACON starten / stoppen</strong></td><td>startet den Sendezyklus (Testbild, Kamera, Pause) oder stoppt ihn</td><td class="tx">ja</td></tr>
+<tr><td>TELEOFF</td><td>Zustand <em>BEACON OFF</em> der Fernsteuerung: nur Empfang</td><td class="no">nein</td></tr>
+<tr><td>Log speichern</td><td>speichert das Log in eine Datei</td><td class="no">nein</td></tr>
+</table>
+<p>Eingabezeile unten: jeder serielle Befehl, Enter sendet, z. B. <code>SET sr 500</code>, <code>SET freq 2375.000</code>, <code>INFO</code>.</p>
+
+<h3>Beispiel: Frequenz und Symbolrate ändern</h3>
+<ol><li>Im Formular Frequenz und SR einstellen.</li><li><strong>Übernehmen</strong>, dann <strong>Speichern (SAVE)</strong>.</li><li><strong>Aus Gerät lesen</strong> prüft, ob die Bake die Werte hat.</li></ol>
+<pre>&gt;&gt; SET freq 2375.000
+&gt;&gt; SET sr 500
+&gt;&gt; SAVE
+&gt;&gt; CONFIG</pre>
+
+<h2>5 · Parrot-Modus</h2>
+<p>Der Parrot hört in den Pausen des Zyklus auf der eigenen Frequenz. Findet er ein DVB-S2-Signal, liest er das Rufzeichen und antwortet.</p>
+<figure><img src="hilfe_img/parrot.png" alt="Parrot-Gruppe"></figure>
+<h3>Parrot starten</h3>
+<ol>
+<li>Verbinden (Abschnitt 2). Die Bake steht im Konfigurationsmodus und sendet nicht.</li>
+<li><strong>Pause</strong> mindestens 30 s (Zuhörzeit, die Konsole hebt kleinere Werte an), <strong>Antwortdauer</strong> z. B. 60 s, <strong>Wartezeit vor Aufnahme</strong> z. B. 3 s.</li>
+<li><strong>PARROT-MODUS</strong> klicken: grau = aus, <span class="tx">rot = an</span>. Die Konsole sendet <code>SET parrot/pause/preply/pstab</code>, <code>SAVE</code>, <code>CONFIG</code> und <code>BEACON</code>. Die Bake <strong>sendet</strong> jetzt.</li>
+<li>In der Pause zeigt die Statuszeile <em>Funk: RX (hoert zu)</em>. Wird ein Signal erkannt, steht bei <em>Erkannt</em> das Rufzeichen, danach antwortet die Bake für die Antwortdauer.</li>
+<li>Beenden: Knopf nochmal klicken oder <strong>BEACON stoppen</strong>.</li>
+</ol>
+<pre>BEACON cycle 1: ... 2375.000 MHz SR 333 kS FEC 3/4
+BEACON pause 30 s: Parrot listening
+PARROT listening on 2375.000 MHz for 30 s (a key or BOOT to stop)
+PARROT callsign DL1ABC acquired
+PARROT reply ...</pre>
+<div class="note"><strong>Wie lange hört er?</strong> Pro Zyklus so lange, wie die Pause eingestellt ist (Standard 30 s). Der Zyklus besteht aus 2 s Testbild, 60 s Kamera und der Pause, ein Hörfenster kommt also etwa alle 92 s. Für Erkennung (Peeks, Aufnahme, Decodierung) rechnet die Firmware etwa 25 s, deshalb mindestens 30 s Pause.</div>
+<h3>Nur zuhören (Empfangstest)</h3>
+<p><strong>EMPFANGSTEST</strong> hört <em>Empfangstest Dauer</em> Sekunden (<code>PARROT … dry</code>), dekodiert und zeigt die QSO-Werte. Es wird nie gesendet.</p>
+
+<h2>6 · Erweitert (Firmware v1.3.0)</h2>
+<figure><img src="hilfe_img/erweitert.png" alt="Erweitert-Gruppe"></figure>
+<table>
+<tr><th>Gruppe</th><th>Inhalt</th></tr>
+<tr><td>Wi-Fi-Client (Heimnetz)</td><td>Netzname und Passwort für das Heimnetz; die Bake holt sich dort Adresse und Zeit (NTP)</td></tr>
+<tr><td>GPS / Zeit / Slots</td><td>GPS (NEO-6M) und Pin, Locator aus GPS, synchrone Slots, Slot-Länge, Sende-Slots (gerade/ungerade)</td></tr>
+<tr><td>Parrot stumm (Mute) / QSO-Automatik</td><td>Anzahl Antworten, gleiches Rufzeichen ignorieren, SR-Toleranz; QSO-Modus, CQ-Abstand, Wiederholungen</td></tr>
+<tr><td>Fernsteuerung (Subaudio-Töne)</td><td>experimentell: Fernsteuerung an, <em>BEACON OFF</em> erlaubt, Rückkehr, PIN</td></tr>
+</table>
+<p>Mit <strong>Erweiterte Werte übernehmen (SET)</strong> senden, danach <strong>Speichern (SAVE)</strong>.</p>
+
+<h2>7 · Abfragen, microSD, Zeit, Slots</h2>
+<figure><img src="hilfe_img/abfragen.png" alt="Abfragen und microSD"></figure>
+<table>
+<tr><th>Knopf</th><th>Aktion</th><th>Sendet</th></tr>
+<tr><td>SDINFO, TIME, SLOTINFO, QSOLOG, EXT, TELE, XTAL, SEQ</td><td>reine Abfragen: SD-Karte, Zeitquelle, Slot-Plan, QSO-Log, erweiterte Einstellungen, Fernsteuerung, Quarz-Korrektur, Sequencer</td><td class="no">nein</td></tr>
+<tr><td>SDLOAD + Dateiname</td><td>liest eine Datei der microSD in den PSRAM und prüft sie</td><td class="no">nein</td></tr>
+<tr><td>TIMESET (PC-Zeit)</td><td>setzt die Uhr der Bake auf die PC-Zeit, z. B. ohne GPS</td><td class="no">nein</td></tr>
+<tr><td>SDFORMAT</td><td>formatiert die microSD als FAT32, <strong>löscht alles</strong>, fragt vorher</td><td class="no">nein</td></tr>
+<tr><td>MUTE (sendet)</td><td>Parrot stumm: hört dauernd und antwortet, Warnhinweis</td><td class="tx">ja</td></tr>
+<tr><td>SLOTRUN (sendet)</td><td>startet synchrone Zeit-Slots (Zeit von GPS oder NTP nötig), Warnhinweis</td><td class="tx">ja</td></tr>
+</table>
+<div class="note">Ohne eingelegte microSD erscheinen im Log Zeilen wie <code>sdmmc_init_ocr: send_op_cond (1) returned 0x107</code>. Das ist normal und harmlos.</div>
+<h3>Konfigurationsplätze</h3>
+<p>Eine Reihe Knöpfe speichert komplette Einstellungssätze. <strong>Klick auf einen leeren Platz</strong> speichert das Formular. <strong>Klick auf einen belegten Platz</strong>
+lädt ihn ins Formular, übernimmt alles, speichert (<code>SAVE</code>), liest zurück (<code>CONFIG</code>) und startet den Zyklus neu, wenn er lief. <strong>S</strong> daneben überschreibt den Platz mit den aktuellen Werten.</p>
+
+<h2>8 · WLAN der Bake</h2>
+<ol>
+<li><strong>Access Point:</strong> <strong>WIFI ON</strong> klicken. Mit dem Netz <code>&lt;RUFZEICHEN&gt;-BEACON</code> verbinden, <code>http://192.168.4.1</code> öffnen. Das Feld <em>WLAN</em> zeigt die Adresse.</li>
+<li><strong>Heimnetz:</strong> unter <em>Erweitert</em> <em>Heimnetz nutzen</em> anhaken, Netzname und Passwort eintragen, <strong>Erweiterte Werte übernehmen (SET)</strong> und <strong>Speichern (SAVE)</strong>. Dann <strong>WIFI OFF</strong> und <strong>WIFI ON</strong>. Nach etwa 15 s steht die Adresse im Feld <em>WLAN</em>.</li>
+</ol>
+<pre>&gt;&gt; WIFI ON
+WEB connecting to the network "MeinNetz" as dl1abc-beacon...
+WEB fixed network "MeinNetz": page at http://192.168.x.y</pre>
+<p>Klappt das Heimnetz nicht, öffnet die Bake wieder ihren Access Point (<code>WEB fixed network not reached: fallback access point</code>).
+Ist das WLAN schon an, tut ein zweites <strong>WIFI ON</strong> nichts; die IP wird nur beim Einschalten ausgegeben.</p>
+
+<h2>9 · Das Log lesen</h2>
+<figure><img src="hilfe_img/log.png" alt="Log"><figcaption>Log (Ausschnitt): <code>&gt;&gt;</code> = Befehl der Konsole, grün = OK, rot = Fehler, gelb = Betriebszustand.</figcaption></figure>
+<table>
+<tr><th>Zeile</th><th>Bedeutung</th></tr>
+<tr><td><code>ERR keys: auto freq sr fec …</code></td><td>Unbekannter Schlüssel bei <code>SET</code>; die Liste zeigt die erlaubten</td></tr>
+<tr><td><code>ERR unknown command</code></td><td>Befehl unbekannt (<code>HELP</code> versuchen)</td></tr>
+<tr><td><code>TELE safe configuration: not saved (TELESAFE)</code></td><td>Es ist noch keine sichere Konfiguration gespeichert (Normalzustand)</td></tr>
+<tr><td><code>TIME from the dashboard browser</code></td><td>Die Zeit wurde von der Web-Seite gesetzt</td></tr>
+</table>
+
+<h2>10 · Typische Probleme</h2>
+<table>
+<tr><th>Problem</th><th>Ursache und Lösung</th></tr>
+<tr><td>Port belegt / „Permission denied“</td><td>Anderes Programm oder alte Konsole offen: schließen. Benutzer in Gruppe <code>dialout</code>.</td></tr>
+<tr><td>Bake sendet nach dem Verbinden nicht</td><td>Gewollt: Konfigurationsmodus. <strong>BEACON starten</strong> oder <strong>PARROT-MODUS</strong> klicken.</td></tr>
+<tr><td>Bake stoppt, nachdem ich etwas geändert habe</td><td>Jede serielle Eingabe stoppt die Aussendung. Den Zyklus danach mit <strong>BEACON starten</strong> neu beginnen (ein Slot-Klick macht das selbst).</td></tr>
+<tr><td>Parrot antwortet nicht</td><td>Pause unter 30 s, Gegenstation sendet nicht in der Pause, falsche Frequenz oder SR außerhalb der Toleranz. Mit <strong>EMPFANGSTEST</strong> prüfen.</td></tr>
+<tr><td>Der Port wechselt (ttyUSB0 → ttyUSB2)</td><td>CH340 hat sich neu gemeldet. Konsole trennen und den Port neu wählen.</td></tr>
+</table>
+<p class="muted">Stand: ohne Gewähr. Getestet mit einer ESP32-S3-CAM-Platine; Fernsteuerung, QSO-Automatik, microSD sowie <code>SLOTRUN</code> und <code>MUTE</code> im Betrieb sind mit der Oberfläche noch nicht geprüft.</p>
+</div>
+
+<!-- ======================= ENGLISH ======================= -->
+<div lang="en">
+<h1>Help: DATV beacon console</h1>
+<p>The console (<code>console/beacon_konsole.py</code>, PyQt5) controls the ESP32-S3-CAM DVB-S2 beacon (firmware v1.3.0 by IZ7PDX / Photoluis) over USB.
+All settings are in one form, the beacon output appears coloured in the log. The GUI labels are German, commands and log are English.</p>
+<div class="warn"><strong>Important:</strong> <span class="tx">BEACON starten</span> (start beacon), <span class="tx">PARROT-MODUS</span>, <span class="tx">MUTE</span> and
+<span class="tx">SLOTRUN</span> make the beacon <strong>transmit</strong> (default 2375 MHz). Use only with a suitable load/antenna and your own callsign.
+Any input on the serial port stops a running transmission.</div>
+
+<h2>1 · Overview</h2>
+<figure><img src="../docs/img/konsole_gui.png" alt="Console overview">
+<figcaption>Overview (Wi-Fi address and network name hidden): status line on top, settings on the left, log on the right.</figcaption></figure>
+
+<h2>2 · Starting and connecting</h2>
+<ol>
+<li>Start: <code>python3 console/beacon_konsole.py</code> or the desktop icon “DATV-Bake Konsole”.</li>
+<li>The list shows the ports found, <code>/dev/ttyUSB*</code> (CH340) first. Choose a port, <strong>Verbinden</strong> (connect).</li>
+<li><strong>Beim Start verbinden</strong> opens the last used port when the program starts.</li>
+<li><strong>Autostart der Bake abbrechen</strong> (default on): opening the port resets the beacon (CH340) and it would start transmitting by itself after 10 s.
+The console sends a keystroke after 2.5 s that prevents this. The beacon stays in <em>configuration mode</em>.</li>
+</ol>
+<pre>&gt;&gt; CONFIG
+CFG SR 333 kS | auto ON | freq 2375.000 MHz | FEC 3/4 | level -7.5 dB | ...
+CFG Parrot ON: listening in the pauses, reply 60 s, settling 3 s</pre>
+<div class="note">If the port is busy (another program, the old console) the console reports an error. Close the other program first.</div>
+
+<h2>3 · Status line</h2>
+<figure><img src="hilfe_img/statuszeile.png" alt="Status line"></figure>
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td><strong>Bake</strong></td><td>configuration mode (blue), cycle running (green), pause (yellow), test transmission / Parrot replying (red), slot operation, <em>BEACON OFF</em> by remote control</td></tr>
+<tr><td><strong>Funk</strong> (radio)</td><td><span class="tx">TX</span> with frequency, SR and FEC, <span class="no">RX</span> (listening) or off</td></tr>
+<tr><td><strong>Parrot</strong></td><td>on or off (from the configuration)</td></tr>
+<tr><td><strong>Erkannt</strong> (recognised)</td><td>callsign of the other station with time, once the Parrot has read it</td></tr>
+<tr><td><strong>WLAN</strong></td><td>address of the beacon web page: access point <code>http://192.168.4.1</code> or the home network IP</td></tr>
+</table>
+
+<h2>4 · Settings and buttons</h2>
+<figure><img src="hilfe_img/einstellungen.png" alt="Settings form"><figcaption>Settings form (detail): callsign, locator, frequency, SR, FEC, level, cycle, camera, LED, mixer.</figcaption></figure>
+<figure><img src="hilfe_img/knoepfe.png" alt="Button row"><figcaption>Button row at the bottom.</figcaption></figure>
+<table>
+<tr><th>Button</th><th>Action</th><th>Transmits</th></tr>
+<tr><td>Aus Gerät lesen</td><td><code>CONFIG</code>: reads the values from the beacon into the form</td><td class="no">no</td></tr>
+<tr><td>Übernehmen</td><td>sends all values as <code>SET …</code> (RAM only, not saved yet)</td><td class="no">no</td></tr>
+<tr><td>Speichern (SAVE)</td><td>stores the applied values permanently in the beacon</td><td class="no">no</td></tr>
+<tr><td>Standardwerte</td><td><code>DEFAULTS</code> after a confirmation, then <code>CONFIG</code></td><td class="no">no</td></tr>
+<tr><td>WIFI ON / WIFI OFF</td><td>access point <code>&lt;CALLSIGN&gt;-BEACON</code> or home network on/off (see 8)</td><td class="no">no</td></tr>
+<tr><td>Sichere Konfig speichern (TELESAFE)</td><td>stores the current configuration as the fallback for the remote control (channel CH17)</td><td class="no">no</td></tr>
+<tr><td>INFO</td><td>version, chip temperature, time, RAM</td><td class="no">no</td></tr>
+<tr><td><strong>BEACON starten / stoppen</strong></td><td>starts the transmit cycle (test card, camera, pause) or stops it</td><td class="tx">yes</td></tr>
+<tr><td>TELEOFF</td><td>remote-control state <em>BEACON OFF</em>: receive only</td><td class="no">no</td></tr>
+<tr><td>Log speichern</td><td>saves the log to a file</td><td class="no">no</td></tr>
+</table>
+<p>Input line at the bottom: any serial command, Enter sends, e.g. <code>SET sr 500</code>, <code>SET freq 2375.000</code>, <code>INFO</code>.</p>
+
+<h3>Example: change frequency and symbol rate</h3>
+<ol><li>Set frequency and SR in the form.</li><li><strong>Übernehmen</strong>, then <strong>Speichern (SAVE)</strong>.</li><li><strong>Aus Gerät lesen</strong> checks that the beacon has the values.</li></ol>
+<pre>&gt;&gt; SET freq 2375.000
+&gt;&gt; SET sr 500
+&gt;&gt; SAVE
+&gt;&gt; CONFIG</pre>
+
+<h2>5 · Parrot mode</h2>
+<p>The Parrot listens during the cycle pauses on its own frequency. When it finds a DVB-S2 signal it reads the callsign and replies.</p>
+<figure><img src="hilfe_img/parrot.png" alt="Parrot group"></figure>
+<h3>Starting the Parrot</h3>
+<ol>
+<li>Connect (section 2). The beacon is in configuration mode and does not transmit.</li>
+<li><strong>Pause</strong> at least 30 s (listening time; the console raises smaller values), <strong>Antwortdauer</strong> (reply length) e.g. 60 s, <strong>Wartezeit vor Aufnahme</strong> (settling) e.g. 3 s.</li>
+<li>Click <strong>PARROT-MODUS</strong>: grey = off, <span class="tx">red = on</span>. The console sends <code>SET parrot/pause/preply/pstab</code>, <code>SAVE</code>, <code>CONFIG</code> and <code>BEACON</code>. The beacon now <strong>transmits</strong>.</li>
+<li>In the pause the status line shows <em>Funk: RX (hoert zu)</em>. When a signal is recognised the callsign appears under <em>Erkannt</em>, then the beacon replies for the reply time.</li>
+<li>To stop: click the button again or <strong>BEACON stoppen</strong>.</li>
+</ol>
+<pre>BEACON cycle 1: ... 2375.000 MHz SR 333 kS FEC 3/4
+BEACON pause 30 s: Parrot listening
+PARROT listening on 2375.000 MHz for 30 s (a key or BOOT to stop)
+PARROT callsign DL1ABC acquired
+PARROT reply ...</pre>
+<div class="note"><strong>How long does it listen?</strong> In each cycle as long as the pause is set (default 30 s). A cycle is 2 s test card, 60 s camera and the pause, so a listening window comes about every 92 s. The firmware needs about 25 s for detection (peeks, capture, decoding), hence the 30 s minimum pause.</div>
+<h3>Listen only (receive test)</h3>
+<p><strong>EMPFANGSTEST</strong> listens for <em>Empfangstest Dauer</em> seconds (<code>PARROT … dry</code>), decodes and shows the QSO values. It never transmits.</p>
+
+<h2>6 · Extended (firmware v1.3.0)</h2>
+<figure><img src="hilfe_img/erweitert.png" alt="Extended group"></figure>
+<table>
+<tr><th>Group</th><th>Content</th></tr>
+<tr><td>Wi-Fi-Client (Heimnetz)</td><td>network name and password of the home network; the beacon gets an address and the time (NTP) there</td></tr>
+<tr><td>GPS / Zeit / Slots</td><td>GPS (NEO-6M) and pin, locator from GPS, synchronous slots, slot length, TX slots (even/odd)</td></tr>
+<tr><td>Parrot stumm (Mute) / QSO-Automatik</td><td>number of replies, ignore the same callsign, SR tolerance; QSO mode, CQ interval, repetitions</td></tr>
+<tr><td>Fernsteuerung (sub-audio tones)</td><td>experimental: remote control on, <em>BEACON OFF</em> allowed, return, PIN</td></tr>
+</table>
+<p>Send with <strong>Erweiterte Werte übernehmen (SET)</strong>, then <strong>Speichern (SAVE)</strong>.</p>
+
+<h2>7 · Queries, microSD, time, slots</h2>
+<figure><img src="hilfe_img/abfragen.png" alt="Queries and microSD"></figure>
+<table>
+<tr><th>Button</th><th>Action</th><th>Transmits</th></tr>
+<tr><td>SDINFO, TIME, SLOTINFO, QSOLOG, EXT, TELE, XTAL, SEQ</td><td>queries only: SD card, time source, slot plan, QSO log, extended settings, remote control, crystal correction, sequencer</td><td class="no">no</td></tr>
+<tr><td>SDLOAD + file name</td><td>reads a file from the microSD into PSRAM and checks it</td><td class="no">no</td></tr>
+<tr><td>TIMESET (PC-Zeit)</td><td>sets the beacon clock to the PC time, e.g. without GPS</td><td class="no">no</td></tr>
+<tr><td>SDFORMAT</td><td>formats the microSD as FAT32, <strong>erases everything</strong>, asks first</td><td class="no">no</td></tr>
+<tr><td>MUTE (sendet)</td><td>Parrot mute: listens continuously and replies, warning dialog</td><td class="tx">yes</td></tr>
+<tr><td>SLOTRUN (sendet)</td><td>starts synchronous time slots (time from GPS or NTP needed), warning dialog</td><td class="tx">yes</td></tr>
+</table>
+<div class="note">Without a microSD card the log shows lines such as <code>sdmmc_init_ocr: send_op_cond (1) returned 0x107</code>. This is normal and harmless.</div>
+<h3>Configuration slots</h3>
+<p>A row of buttons stores complete settings sets. <strong>Click on an empty slot</strong> stores the form. <strong>Click on a used slot</strong>
+loads it into the form, applies everything, saves (<code>SAVE</code>), reads back (<code>CONFIG</code>) and restarts the cycle if it was running. The <strong>S</strong> next to it overwrites the slot with the current values.</p>
+
+<h2>8 · The beacon's Wi-Fi</h2>
+<ol>
+<li><strong>Access point:</strong> click <strong>WIFI ON</strong>. Join the network <code>&lt;CALLSIGN&gt;-BEACON</code>, open <code>http://192.168.4.1</code>. The <em>WLAN</em> field shows the address.</li>
+<li><strong>Home network:</strong> under <em>Erweitert</em> tick <em>Heimnetz nutzen</em>, enter network name and password, <strong>Erweiterte Werte übernehmen (SET)</strong> and <strong>Speichern (SAVE)</strong>. Then <strong>WIFI OFF</strong> and <strong>WIFI ON</strong>. After about 15 s the address is in the <em>WLAN</em> field.</li>
+</ol>
+<pre>&gt;&gt; WIFI ON
+WEB connecting to the network "MyNetwork" as dl1abc-beacon...
+WEB fixed network "MyNetwork": page at http://192.168.x.y</pre>
+<p>If the home network fails, the beacon opens its access point again (<code>WEB fixed network not reached: fallback access point</code>).
+If Wi-Fi is already on, a second <strong>WIFI ON</strong> does nothing; the IP is printed only when it is switched on.</p>
+
+<h2>9 · Reading the log</h2>
+<figure><img src="hilfe_img/log.png" alt="Log"><figcaption>Log (detail): <code>&gt;&gt;</code> = command from the console, green = OK, red = error, yellow = operating state.</figcaption></figure>
+<table>
+<tr><th>Line</th><th>Meaning</th></tr>
+<tr><td><code>ERR keys: auto freq sr fec …</code></td><td>unknown key in <code>SET</code>; the list shows the allowed ones</td></tr>
+<tr><td><code>ERR unknown command</code></td><td>unknown command (try <code>HELP</code>)</td></tr>
+<tr><td><code>TELE safe configuration: not saved (TELESAFE)</code></td><td>no safe configuration stored yet (normal state)</td></tr>
+<tr><td><code>TIME from the dashboard browser</code></td><td>the time was set from the web page</td></tr>
+</table>
+
+<h2>10 · Typical problems</h2>
+<table>
+<tr><th>Problem</th><th>Cause and fix</th></tr>
+<tr><td>Port busy / “Permission denied”</td><td>another program or the old console is open: close it. User in group <code>dialout</code>.</td></tr>
+<tr><td>Beacon does not transmit after connecting</td><td>intended: configuration mode. Click <strong>BEACON starten</strong> or <strong>PARROT-MODUS</strong>.</td></tr>
+<tr><td>Beacon stops after I changed something</td><td>any serial input stops the transmission. Restart the cycle with <strong>BEACON starten</strong> (a slot click does it itself).</td></tr>
+<tr><td>Parrot does not reply</td><td>pause below 30 s, the other station does not transmit during the pause, wrong frequency or SR outside the tolerance. Check with <strong>EMPFANGSTEST</strong>.</td></tr>
+<tr><td>The port changes (ttyUSB0 → ttyUSB2)</td><td>the CH340 re-enumerated. Disconnect the console and pick the port again.</td></tr>
+</table>
+<p class="muted">No warranty. Tested with one ESP32-S3-CAM board; remote control, QSO automatic, microSD and <code>SLOTRUN</code> / <code>MUTE</code> on air are not yet verified with the GUI.</p>
+</div>
+</main>
+<script>
+(function () {
+  var b = document.body, de = document.getElementById("b-de"), en = document.getElementById("b-en");
+  function set(l) {
+    b.className = l; de.setAttribute("aria-pressed", l === "de"); en.setAttribute("aria-pressed", l === "en");
+    document.documentElement.lang = l;
+    try { localStorage.setItem("hilfe_lang", l); } catch (e) {}
+  }
+  de.onclick = function () { set("de"); }; en.onclick = function () { set("en"); };
+  var l = "de";
+  try { l = localStorage.getItem("hilfe_lang") || ((navigator.language || "").indexOf("de") === 0 ? "de" : "en"); } catch (e) {}
+  set(l === "en" ? "en" : "de");
+})();
+</script>
+</body>
+</html>
