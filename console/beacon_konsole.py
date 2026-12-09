@@ -7,12 +7,13 @@ import html
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
 import serial
-from PyQt5.QtCore import QThread, pyqtSignal
-from PyQt5.QtGui import QIcon, QTextCursor
+from PyQt5.QtCore import QThread, QTimer, pyqtSignal
+from PyQt5.QtGui import QCursor, QIcon, QTextCursor
 from PyQt5.QtNetwork import QHostAddress, QTcpServer
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox,
                              QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
@@ -117,6 +118,13 @@ class Konsole(QWidget):
         oben = QHBoxLayout()
         oben.addWidget(self.port, 1)
         oben.addWidget(self.btn_verbinden)
+        self.chk_auto = QCheckBox("Beim Start verbinden")
+        self.chk_auto.setToolTip("Verbindet beim Programmstart mit dem vorgeschlagenen Port. Die Bake startet dabei neu.")
+        self.chk_stopp = QCheckBox("Autostart der Bake abbrechen")
+        self.chk_stopp.setToolTip("Sendet nach dem Verbinden eine Eingabe, damit die Bake nicht von selbst zu senden beginnt.")
+        self.chk_stopp.setChecked(True)
+        oben.addWidget(self.chk_auto)
+        oben.addWidget(self.chk_stopp)
 
         links = QVBoxLayout()
         links.addWidget(self.baue_slots())
@@ -535,18 +543,53 @@ class Konsole(QWidget):
         return lay
 
     # ---------- Port ----------
-    def ports_laden(self):
-        liste = sorted(glob.glob("/dev/serial/by-id/*"))
-        self.port.clear()
-        self.port.addItems(liste)
-        wahl = None
+    @staticmethod
+    def ch340_ports():
+        """/dev/ttyUSB*-Ports mit CH340 (USB-ID 1a86:7523): so haengt die Bake am Rechner."""
+        out = []
+        for p in sorted(glob.glob("/dev/ttyUSB*")):
+            try:
+                info = subprocess.run(["udevadm", "info", "-q", "property", "-n", p], capture_output=True,
+                                      text=True, timeout=3).stdout
+                if "ID_VENDOR_ID=1a86" in info:
+                    out.append(p)
+            except Exception:
+                pass
+        return out
+
+    def einstellungen_lesen(self):
         try:
             with open(EINSTELL_DATEI) as f:
-                wahl = json.load(f).get("port")
+                d = json.load(f)
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+
+    def einstellungen_schreiben(self, **neu):
+        d = self.einstellungen_lesen()
+        d.update(neu)
+        try:
+            with open(EINSTELL_DATEI, "w") as f:
+                json.dump(d, f)
         except Exception:
             pass
+
+    def ports_laden(self):
+        liste = sorted(glob.glob("/dev/ttyUSB*")) + sorted(glob.glob("/dev/serial/by-id/*"))   # ttyUSB zuerst: by-id ist bei mehreren CH340 mehrdeutig
+        self.port.clear()
+        self.port.addItems(liste)
+        d = self.einstellungen_lesen()
+        wahl = d.get("port")
         if wahl not in liste:
-            wahl = next((p for k in BEVORZUGT for p in liste if k in p), None)
+            ch = self.ch340_ports()
+            wahl = ch[0] if len(ch) == 1 else next((p for k in BEVORZUGT for p in liste if k in p), None)
+            if len(ch) == 1:
+                self.zeigen(f"--- Port-Vorschlag: {wahl} (einziger CH340 am Rechner)")
+        self.chk_auto.setChecked(bool(d.get("auto_verbinden")))
+        self.chk_stopp.setChecked(d.get("autostart_abbrechen", True))
+        for c in (self.chk_auto, self.chk_stopp):
+            c.toggled.connect(lambda *_: self.einstellungen_schreiben(
+                auto_verbinden=self.chk_auto.isChecked(), autostart_abbrechen=self.chk_stopp.isChecked()))
         if wahl:
             self.port.setCurrentText(wahl)
 
@@ -675,11 +718,19 @@ class Konsole(QWidget):
         self.leser.start()
         self.btn_verbinden.setText("Trennen")
         self.zeigen(f"--- verbunden: {name}")
-        try:
-            with open(EINSTELL_DATEI, "w") as f:
-                json.dump({"port": name}, f)
-        except Exception:
-            pass
+        self.einstellungen_schreiben(port=name, auto_verbinden=self.chk_auto.isChecked(),
+                                     autostart_abbrechen=self.chk_stopp.isChecked())
+        if self.chk_stopp.isChecked():
+            QTimer.singleShot(2500, self.autostart_abbrechen)   # Bake bootet nach dem Oeffnen neu
+
+    def autostart_abbrechen(self):
+        if self.ser and not self.sendet:
+            try:
+                self.ser.write(b"\r\n")
+                self.ser.flush()
+                self.zeigen("--- Eingabe gesendet (bricht den Autostart der Bake ab)")
+            except Exception:
+                pass
 
     def verloren(self, msg):
         self.zeigen(f"--- Verbindung verloren: {msg}")
@@ -889,11 +940,15 @@ def main():
     app.setWindowIcon(QIcon(os.path.join(HIER, "beacon_konsole_icon_256.png")))
     w = Konsole()
     # Startfenster so gross, dass alles sichtbar ist (linke Spalte ohne Scrollen, soweit der Bildschirm reicht)
-    g = app.primaryScreen().availableGeometry()
-    hoehe = min(g.height() - 40, w.scroll.widget().sizeHint().height() + 150)
-    w.resize(min(g.width() - 20, 1500), hoehe)
-    w.move(g.left() + 10, g.top() + 10)
+    # Auf dem Bildschirm oeffnen, auf dem der Mauszeiger steht; Abstand oben/links, damit die Titelleiste sichtbar bleibt
+    schirm = app.screenAt(QCursor.pos()) or app.primaryScreen()
+    g = schirm.availableGeometry()
+    hoehe = min(g.height() - 90, w.scroll.widget().sizeHint().height() + 150)
+    w.resize(min(g.width() - 40, 1500), hoehe)
+    w.move(g.left() + 20, g.top() + 50)
     w.show()
+    if w.chk_auto.isChecked() and w.port.currentText().strip():
+        QTimer.singleShot(500, w.umschalten)   # nur wenn der Nutzer "Beim Start verbinden" gewaehlt hat
     sys.exit(app.exec_())
 
 
