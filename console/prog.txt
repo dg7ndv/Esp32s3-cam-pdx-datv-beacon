@@ -1,3 +1,4 @@
 ./beacon_konsole.py #Qt-Konsole fuer die DATV-Bake, v1.3.0-Erweiterung (Wi-Fi-Client, GPS/Slots, Mute/QSO, Tele, SD)
 ./beacon_api.py #Client fuer die TCP-API der Konsole (127.0.0.1:7788)
 ./icon_zeichnen.py #zeichnet das Konsolen-Icon (PNG/ICO)
+./README.md #Beschreibung der Konsolen-Knoepfe und Parrot-Start (DE/EN)
